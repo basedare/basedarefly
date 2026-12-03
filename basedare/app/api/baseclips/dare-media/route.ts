@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { DareProofTicketSchema, DARE_PROOF_TICKET } from '@/lib/dare-proof-media';
 import { dareClipPayload } from '@/lib/dare-media-export';
-import { hasRecordedRewardFunding } from '@/lib/reward-funding';
+import { hasRecordedRewardPayout } from '@/lib/reward-funding';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
       const url = `https://${gateway}/ipfs/${ticket.cid}`;
       const wallet = dare && (dare.claimedBy || dare.targetWalletAddress || (dare.bounty === 0 ? dare.stakerAddress : null))?.toLowerCase();
       const bindingCurrent = dare && !dare.isSimulated && dare.proofCid === ticket.cid && dare.videoUrl === url && wallet && wallet === record.actor;
-      const settled = dare && (dare.bounty === 0 || (hasRecordedRewardFunding(dare) && /^0x[0-9a-f]{64}$/i.test(dare.verifyTxHash ?? '')));
+      const settled = dare && (dare.bounty === 0 || hasRecordedRewardPayout(dare));
       const withdrawn = record.status === 'REVOKED' || !bindingCurrent || (dare && ['FAILED','EXPIRED','REFUNDED','REJECTED','CANCELLED'].includes(dare.status));
       const status = withdrawn ? 'REVOKED' : settled && dare?.status === 'VERIFIED' ? 'VERIFIED' : 'PENDING';
       const payload = dareClipPayload({ ticket, tenant, status, dareId: record.subjectId, title: ticket.clipTitle ?? 'BaseDare', credit: ticket.requiredCredit ?? 'BaseDare contributor' });

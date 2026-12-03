@@ -13,6 +13,7 @@ import {
   shouldShowDareInMapViewport,
 } from '@/lib/community-spark-map-policy';
 import { getActionSportsCommunitySparkByStreamId } from '@/lib/action-sports-community-sparks';
+import { hasDisplayableRealReward } from '@/lib/reward-funding';
 
 // Query schema
 const requiredLatitude = z.preprocess(
@@ -201,6 +202,10 @@ export async function GET(request: NextRequest) {
         title: true,
         streamId: true,
         bounty: true,
+        isSimulated: true,
+        txHash: true,
+        onChainDareId: true,
+        targetWalletAddress: true,
         tag: true,
         status: true,
         locationLabel: true,
@@ -226,7 +231,7 @@ export async function GET(request: NextRequest) {
     }), NEARBY_DARES_TIMEOUT_MS, 'Nearby dare query timed out');
 
     // Filter by actual distance and calculate display values
-    const nearbyDares = dares
+    const nearbyDares = dares.filter(hasDisplayableRealReward)
       .map((dare) => {
         const sourceLatitude = dare.latitude ?? dare.venue?.latitude ?? null;
         const sourceLongitude = dare.longitude ?? dare.venue?.longitude ?? null;

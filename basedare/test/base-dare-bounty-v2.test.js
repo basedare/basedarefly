@@ -99,6 +99,29 @@ describe("BaseDareBountyV2", function () {
     expect(stored.amount).to.equal(0n);
   });
 
+  it('accepts actual local EVM settlement receipts through the app proof policy, never a different beneficiary', async function () {
+    require('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'CommonJS', moduleResolution: 'Node', target: 'ES2020' } });
+    const { livePayoutExpectation, assertActivePayoutEscrow, assertPayoutReceipts } = require('../lib/payout-safety.ts');
+    const { bounty, usdc, owner, referee, backer, streamer, other } = await deployFixture();
+    const amount = 5_000_000n;
+    const funded = await bounty.connect(backer).fundBounty(DARE_ID, streamer.address, ethers.ZeroAddress, amount);
+    const fundedReceipt = await funded.wait();
+    const config = { bounty: await bounty.getAddress(), usdc: await usdc.getAddress(), platform: owner.address };
+    const record = { bounty: 5, isSimulated: false, onChainDareId: DARE_ID.toString(), txHash: funded.hash, stakerAddress: backer.address, targetWalletAddress: streamer.address, claimedBy: streamer.address };
+    const expected = livePayoutExpectation(record, config);
+    const wrong = livePayoutExpectation({ ...record, targetWalletAddress: other.address, claimedBy: other.address }, config);
+    const escrow = await bounty.bounties(DARE_ID);
+    expect(() => assertActivePayoutEscrow(expected, escrow)).not.to.throw();
+    expect(() => assertActivePayoutEscrow(wrong, escrow)).to.throw('Active escrow does not match');
+    const paid = await bounty.connect(referee).verifyAndPayout(DARE_ID);
+    const paidReceipt = await paid.wait();
+    const asReceipt = receipt => ({ status: receipt.status === 1 ? 'success' : 'reverted', transactionHash: receipt.hash, blockNumber: BigInt(receipt.blockNumber), logs: receipt.logs });
+    expect(() => assertPayoutReceipts(expected, asReceipt(fundedReceipt), asReceipt(paidReceipt), paid.hash)).not.to.throw();
+    expect(() => assertPayoutReceipts(wrong, asReceipt(fundedReceipt), asReceipt(paidReceipt), paid.hash)).to.throw('USDC transfers do not match');
+    expect(await usdc.balanceOf(streamer.address)).to.equal(4_800_000n);
+    expect(await usdc.balanceOf(owner.address)).to.equal(200_000n);
+  });
+
   it("surfaces the new fee metadata helpers", async function () {
     const { bounty } = await deployFixture();
 

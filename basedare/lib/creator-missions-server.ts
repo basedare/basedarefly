@@ -1,4 +1,4 @@
-import { hasRecordedRewardFunding } from '@/lib/reward-funding';
+import { hasRecordedRewardFunding, OPEN_PAID_ESCROW_SUPPORTED } from '@/lib/reward-funding';
 import { contentRightsFingerprint, contentRightsReleaseEnabled } from '@/lib/content-rights-server';
 import { readContentDelivery } from '@/lib/content-delivery';
 import 'server-only';
@@ -151,8 +151,8 @@ function shapeCreatorMission(row: CreatorMissionRow, now = new Date()): CreatorM
     baseDareCanDisplay: copy.baseDareCanDisplay,
     sponsorReuseNeedsOptIn: copy.sponsorReuseNeedsOptIn,
     contentRightsFingerprint: readContentDelivery(row.outcomeContractSnapshot) ? contentRightsFingerprint(row.outcomeContractSnapshot) : null,
-    isAvailable: hasRecordedRewardFunding(row) && isCreatorMissionAvailable(row, now) && (!copy.sponsorReuseNeedsOptIn || contentRightsReleaseEnabled()),
-    isFunnelCandidate: hasRecordedRewardFunding(row) && isCreatorMissionFunnelCandidate(row, now),
+    isAvailable: OPEN_PAID_ESCROW_SUPPORTED && hasRecordedRewardFunding(row) && isCreatorMissionAvailable(row, now) && (!copy.sponsorReuseNeedsOptIn || contentRightsReleaseEnabled()),
+    isFunnelCandidate: OPEN_PAID_ESCROW_SUPPORTED && hasRecordedRewardFunding(row) && isCreatorMissionFunnelCandidate(row, now),
     status: row.status,
     appealStatus: row.appealStatus,
     assignedWallet: row.targetWalletAddress ?? row.claimedBy,
@@ -167,6 +167,7 @@ function shapeCreatorMission(row: CreatorMissionRow, now = new Date()): CreatorM
 }
 
 export async function getCreatorMissions(): Promise<CreatorMission[] | null> {
+  if (!OPEN_PAID_ESCROW_SUPPORTED) return null;
   try {
     const now = new Date();
     const rows = await fetchMissionRows();

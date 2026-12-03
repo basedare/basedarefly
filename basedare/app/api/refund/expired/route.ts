@@ -3,6 +3,7 @@ import {
   createPublicClient,
   createWalletClient,
   http,
+  parseEther,
   type Address,
 } from 'viem';
 import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
@@ -14,6 +15,8 @@ import {
 import { prisma } from '@/lib/prisma';
 import { verifyCronSecret } from '@/lib/api-auth';
 import { getPaymentReadiness } from '@/lib/payment-readiness-server';
+import { assertLivePayoutReady, confirmLivePayout, confirmLiveRefund } from '@/lib/payout-safety-server';
+import { hasRecordedRewardFunding } from '@/lib/reward-funding';
 import { getBaseChain, getBaseRpcUrl } from '@/lib/base-chain';
 import { syncLinkedCampaignForDareState } from '@/lib/dare-approval';
 import { recordDareFounderEventSafe } from '@/lib/founder-events';
@@ -56,6 +59,52 @@ function isBountyDoesNotExistError(message: string) {
   return message.includes('Bounty: Does not exist') || message.includes('Bounty not found on-chain');
 }
 
+// Single-ID operator recovery for a fixed-recipient dare that genuinely expired
+// before acceptance. The scheduled legacy batch never enters this branch.
+// EXPIRED is the existing non-playable, not-yet-refunded state; the row lease
+// excludes another operator while receipt confirmation is in progress.
+async function refundExpiredTarget(dareId: string) {
+  const now = new Date();
+  const dare = await prisma.dare.findUnique({ where: { id: dareId } });
+  if (!dare || !['PENDING_ACCEPTANCE', 'DECLINED', 'EXPIRED'].includes(dare.status) ||
+      !dare.expiresAt || dare.expiresAt > now || dare.claimedBy || dare.claimedAt ||
+      dare.videoUrl || dare.proofCid || dare.proofHash || dare.verifyTxHash ||
+      !dare.targetWalletAddress || !hasRecordedRewardFunding(dare) || dare.bounty <= 0) {
+    return NextResponse.json({ success: false, error: 'Not an eligible expired, unaccepted fixed-recipient funded dare.' }, { status: 409 });
+  }
+  const readiness = await getPaymentReadiness();
+  if (!readiness.ready) return NextResponse.json({ success: false, error: `Live refund unavailable: ${readiness.reason}` }, { status: 503 });
+  const acquired = await prisma.dare.updateMany({
+    where: { id: dare.id, status: dare.status, expiresAt: { lte: now }, claimedBy: null, claimedAt: null,
+      videoUrl: null, proofCid: null, proofHash: null, verifyTxHash: null,
+      OR: [{ payoutLeaseAt: null }, { payoutLeaseAt: { lt: new Date(now.getTime() - 5 * 60 * 1000) } }] },
+    data: { status: 'EXPIRED', payoutLeaseAt: now },
+  });
+  if (acquired.count !== 1) return NextResponse.json({ success: false, error: 'Dare changed or another settlement is in progress.' }, { status: 409 });
+
+  const { publicClient, walletClient, account } = getServerClients();
+  const bountyId = BigInt(dare.onChainDareId!);
+  const escrow = await publicClient.readContract({ address: BOUNTY_CONTRACT_ADDRESS, abi: BOUNTY_ABI, functionName: 'bounties', args: [bountyId] });
+  let hash: `0x${string}`;
+  if (escrow[0] === BigInt(0) || escrow[4]) {
+    const settlement = await findBountySettlementEvent({ publicClient, contractAddress: BOUNTY_CONTRACT_ADDRESS, dareId: bountyId, fundingTxHash: dare.txHash });
+    if (settlement.type !== 'REFUND') return NextResponse.json({ success: false, error: 'Escrow is absent or settled; operator reconciliation required. No refund attempted.' }, { status: 409 });
+    hash = settlement.txHash;
+  } else {
+    await assertLivePayoutReady(dare); // Exact active funding, backer, recipient, amount, chain and roles.
+    if (await publicClient.getBalance({ address: account.address }) > parseEther('0.05')) throw Error('Referee balance cap exceeded.');
+    hash = await walletClient.writeContract({ address: BOUNTY_CONTRACT_ADDRESS, abi: BOUNTY_ABI, functionName: 'refundBacker', args: [bountyId] });
+    await waitForSuccessfulReceipt({ publicClient, hash, context: `targetedRefund:${dare.id}` });
+  }
+  await confirmLiveRefund(dare, hash);
+  const finalized = await prisma.dare.updateMany({ where: { id: dare.id, status: 'EXPIRED', payoutLeaseAt: now }, data: { status: 'REFUNDED', payoutLeaseAt: null } });
+  if (finalized.count !== 1) return NextResponse.json({ success: false, error: 'Confirmed refund requires DB reconciliation.', txHash: hash }, { status: 409 });
+  const refunded = await prisma.dare.findUniqueOrThrow({ where: { id: dare.id } });
+  await syncLinkedCampaignForDareState({ dareId: dare.id, status: 'REFUNDED' });
+  await recordDareFounderEventSafe({ eventType: 'dare_refunded', source: 'targeted-expired-refund', dare: refunded, status: 'REFUNDED', metadata: { simulated: false, txHash: hash, onChainDareId: dare.onChainDareId } });
+  return NextResponse.json({ success: true, dareId, status: 'REFUNDED', txHash: hash });
+}
+
 // ============================================================================
 // POST /api/refund/expired - Process expired AWAITING_CLAIM dares
 // Designed to be called by Vercel Cron or manually by admin
@@ -67,6 +116,11 @@ export async function POST(request: NextRequest) {
   if (authError) return authError;
 
   try {
+    if (request.nextUrl.searchParams.has('dareId')) {
+      const requested = request.nextUrl.searchParams.getAll('dareId');
+      if (requested.length !== 1 || !requested[0]?.trim()) return NextResponse.json({ success: false, error: 'Provide exactly one dare ID.' }, { status: 400 });
+      return await refundExpiredTarget(requested[0]);
+    }
 
     // Find all AWAITING_CLAIM dares that have passed their claimDeadline
     const expiredDares = await prisma.dare.findMany({
@@ -209,6 +263,7 @@ export async function POST(request: NextRequest) {
           }
 
           if (settlement.type === 'PAYOUT') {
+            await confirmLivePayout(dare, settlement.txHash);
             const verifiedDare = await prisma.dare.update({
               where: { id: dare.id },
               data: {
@@ -371,6 +426,7 @@ export async function POST(request: NextRequest) {
             }
 
             if (settlement.type === 'PAYOUT') {
+              await confirmLivePayout(dare, settlement.txHash);
               const verifiedDare = await prisma.dare.update({
                 where: { id: dare.id },
                 data: {

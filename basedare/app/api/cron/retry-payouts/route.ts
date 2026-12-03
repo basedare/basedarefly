@@ -1,6 +1,6 @@
 import { hasContentRightsAcceptance, contentSubmissionProblem } from '@/lib/content-rights-server';
 import { NextRequest, NextResponse } from 'next/server';
-import { createPublicClient, createWalletClient, formatEther, http, isAddress, parseEther, type Address } from 'viem';
+import { createPublicClient, createWalletClient, formatEther, http, parseEther, type Address } from 'viem';
 import { prisma } from '@/lib/prisma';
 import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
 import { verifyCronSecret } from '@/lib/api-auth';
@@ -10,14 +10,16 @@ import { alertError } from '@/lib/telegram';
 import { isDatabaseSchemaError } from '@/lib/database-errors';
 import { finalizeVerifiedDare, syncLinkedCampaignForDareState } from '@/lib/dare-approval';
 import { getRefereeAccount } from '@/lib/referee-wallet';
-import { isBountySimulationMode } from '@/lib/bounty-mode';
+import { settlementKind } from '@/lib/payout-safety';
+import { assertLivePayoutReady } from '@/lib/payout-safety-server';
+import { getPaymentReadiness } from '@/lib/payment-readiness-server';
+import type { Prisma } from '@prisma/client';
 
 // Network config
 const activeChain = getBaseChain();
 const rpcUrl = getBaseRpcUrl();
 
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
-const FORCE_SIMULATION = isBountySimulationMode();
 
 // Safety limits
 const MAX_RETRIES_PER_RUN = 5;
@@ -103,9 +105,18 @@ async function handleRetryPayouts(req: NextRequest) {
   if (authError) return authError;
 
   try {
+    // Launch: scheduled runs reconcile existing chain receipts only. A human
+    // operator can request one exact, durable retry after inspecting the original
+    // transaction. Never turn a scheduled job into an unattended broadcast loop.
+    const requestedIds = req.nextUrl.searchParams.getAll('dareId');
+    if (requestedIds.length > 1 || (requestedIds.length === 1 && (req.method !== 'POST' || !requestedIds[0]?.trim()))) {
+      return NextResponse.json({ success: false, error: 'A manual retry requires POST with exactly one dare ID.' }, { status: 400 });
+    }
+    const requestedId = requestedIds[0];
     const stuckDares = await prisma.dare.findMany({
       where: {
         status: 'PENDING_PAYOUT',
+        ...(requestedId ? { id: requestedId } : {}),
         // Skip freshly-locked rows so we never race an in-flight verify-proof
         // settlement holding the PENDING_PAYOUT lock.
         updatedAt: { lt: new Date(Date.now() - SETTLEMENT_LOCK_GRACE_MS) },
@@ -123,25 +134,26 @@ async function handleRetryPayouts(req: NextRequest) {
 
     console.log(`[CRON] Found ${stuckDares.length} dares in PENDING_PAYOUT`);
 
-    const liveDares = stuckDares.filter((dare) => !FORCE_SIMULATION && !dare.isSimulated);
+    const liveDares = stuckDares.filter((dare) => settlementKind(dare) === 'LIVE');
     const needsChain = liveDares.length > 0;
 
-    if (needsChain && !isAddress(BOUNTY_CONTRACT_ADDRESS)) {
+    const readiness = needsChain ? await getPaymentReadiness() : null;
+    if (readiness && !readiness.ready) {
       await alertError({
         type: 'CONTRACT_ERROR',
-        error: 'Bounty contract not configured',
-        context: `retry-payouts cron found ${liveDares.length} live payout item(s) but NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS is invalid`,
+        error: `Live payout unavailable: ${readiness.reason}`,
+        context: `retry-payouts cron found ${liveDares.length} live payout item(s); no settlement attempted`,
       });
 
       return NextResponse.json(
-        { success: false, error: 'Bounty contract not configured' },
+        { success: false, error: 'Live payouts unavailable; existing payouts remain queued.' },
         { status: 503 }
       );
     }
 
     const results: Array<{
       dareId: string;
-      status: 'paid' | 'failed' | 'skipped' | 'refunded';
+      status: 'paid' | 'verified' | 'failed' | 'skipped' | 'refunded';
       txHash?: string;
       error?: string;
     }> = [];
@@ -183,6 +195,7 @@ async function handleRetryPayouts(req: NextRequest) {
       // selected the same stale row gets count 0 here and skips it, so the same
       // dare is never double-processed / double-broadcast. The lease self-expires
       // after PAYOUT_LEASE_TTL_MS so a crashed worker's row is recoverable.
+      const leaseAt = new Date();
       const lease = await prisma.dare.updateMany({
         where: {
           id: dare.id,
@@ -192,7 +205,7 @@ async function handleRetryPayouts(req: NextRequest) {
             { payoutLeaseAt: { lt: new Date(Date.now() - PAYOUT_LEASE_TTL_MS) } },
           ],
         },
-        data: { payoutLeaseAt: new Date() },
+        data: { payoutLeaseAt: leaseAt },
       });
       if (lease.count === 0) {
         console.log(`[CRON] Dare ${dare.id} — lease held by another worker, skipping`);
@@ -200,8 +213,8 @@ async function handleRetryPayouts(req: NextRequest) {
         continue;
       }
 
-      if (FORCE_SIMULATION || dare.isSimulated) {
-        // Simulated dares don't need on-chain payout — just mark verified
+      if (settlementKind(dare) !== 'LIVE') {
+        // Only explicitly simulated or zero-reward records may finalize without money.
         await finalizeVerifiedDare({
           dareId: dare.id,
           sourceContext: 'CRON_RETRY_PAYOUT',
@@ -210,8 +223,8 @@ async function handleRetryPayouts(req: NextRequest) {
           proofHash: dare.proofHash,
           proofMedia: dare.videoUrl,
         });
-        results.push({ dareId: dare.id, status: 'paid' });
-        console.log(`[CRON] Simulated dare ${dare.id} marked VERIFIED`);
+        results.push({ dareId: dare.id, status: 'verified' });
+        console.log(`[CRON] Non-cash dare ${dare.id} marked VERIFIED`);
         continue;
       }
 
@@ -239,7 +252,7 @@ async function handleRetryPayouts(req: NextRequest) {
 
         const [amount, , , , isVerified] = bountyData;
 
-        if (amount === BigInt(0)) {
+        if (amount === BigInt(0) || isVerified) {
           const settlement = await findBountySettlementEvent({
             publicClient,
             contractAddress: BOUNTY_CONTRACT_ADDRESS,
@@ -294,21 +307,28 @@ async function handleRetryPayouts(req: NextRequest) {
           continue;
         }
 
-        if (isVerified) {
-          console.log(`[CRON] Dare ${dare.id} — already verified on-chain, syncing DB`);
-          await finalizeVerifiedDare({
-            dareId: dare.id,
-            sourceContext: 'CRON_RETRY_PAYOUT',
-            verifiedAt: new Date(),
-            verifyConfidence: dare.verifyConfidence,
-            proofHash: dare.proofHash,
-            proofMedia: dare.videoUrl,
-          });
-          results.push({ dareId: dare.id, status: 'paid' });
+        // An unresolved active escrow may not be broadcast by the cron. For the
+        // one explicit retry, require a recorded human approval and spend the
+        // retry permit durably BEFORE broadcasting. A crash can consume the
+        // permit, but cannot cause a second uncontrolled retry.
+        if (!requestedId) {
+          results.push({ dareId: dare.id, status: 'skipped', error: 'Active escrow awaits a human-authorized retry.' });
           continue;
         }
-
-        // Execute the payout
+        const decision = dare.orchestrationDecision;
+        if (!decision || typeof decision !== 'object' || Array.isArray(decision) || decision.source !== 'dare-approval' || decision.launchRetryAttemptedAt) {
+          results.push({ dareId: dare.id, status: 'skipped', error: 'No unused launch retry permit; manual reconciliation required.' });
+          continue;
+        }
+        await assertLivePayoutReady(dare);
+        const consumed = await prisma.dare.updateMany({
+          where: { id: dare.id, status: 'PENDING_PAYOUT', payoutLeaseAt: leaseAt, orchestrationDecision: { equals: decision as Prisma.InputJsonValue } },
+          data: { orchestrationDecision: { ...decision, launchRetryAttemptedAt: new Date().toISOString() } as Prisma.InputJsonValue },
+        });
+        if (consumed.count !== 1) {
+          results.push({ dareId: dare.id, status: 'skipped', error: 'Retry permit changed; no broadcast.' });
+          continue;
+        }
         const hash = await walletClient.writeContract({
           address: BOUNTY_CONTRACT_ADDRESS,
           abi: BOUNTY_ABI,

@@ -6,7 +6,6 @@ import { readContentDelivery, validPublicationUrl } from '@/lib/content-delivery
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import {
   ArrowLeft, Clock, Heart, MessageCircle,
@@ -14,8 +13,7 @@ import {
   ChevronDown, Send, Zap, LayoutDashboard, Star,
   Play, Users, Sparkles, MapPin,
 } from 'lucide-react';
-import { useAccount, useWriteContract, useWaitForTransactionReceipt, useSignMessage } from 'wagmi';
-import { parseUnits } from 'viem';
+import { useAccount, useSignMessage } from 'wagmi';
 import { formatDistanceToNow } from 'date-fns';
 import LiquidBackground from '@/components/LiquidBackground';
 import SafetyWaiver from '@/components/SafetyWaiver';
@@ -23,7 +21,6 @@ import DareVisual from '@/components/DareVisual';
 import DareStatusTimeline from '@/components/DareStatusTimeline';
 import SentinelBadge from '@/components/SentinelBadge';
 import CosmicButton from '@/components/ui/CosmicButton';
-import { BOUNTY_CONTRACT_ADDRESS as CONTRACT_ADDR, CONTRACT_VALIDATION, USDC_ADDRESS } from '@/lib/contracts';
 import { getDareLifecycleModel } from '@/lib/dare-lifecycle';
 import { formatCommunitySparkPlayRadius } from '@/lib/community-spark-map-policy';
 import { buildXSharePayload } from '@/lib/social-share';
@@ -34,26 +31,10 @@ import { useSocialWebview } from '@/components/mission-pass/SocialWebviewProvide
 import { parseOutcomeContractSnapshot, type ReportedOutcome } from '@/lib/outcome-contracts';
 import DareShareButton from '@/components/DareShareButton';
 
-// ── ABI stubs ──────────────────────────────────────────────────────────────
-const USDC_ABI = [
-  {
-    name: 'approve', type: 'function', stateMutability: 'nonpayable',
-    inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }],
-    outputs: [{ name: '', type: 'bool' }]
-  },
-] as const;
-
-const BASEDARE_ABI = [
-  {
-    name: 'fundBounty', type: 'function', stateMutability: 'nonpayable',
-    inputs: [{ name: 'dareId', type: 'bytes32' }, { name: 'amount', type: 'uint256' }],
-    outputs: []
-  },
-] as const;
-
 // ── Types ──────────────────────────────────────────────────────────────────
 interface DareDetail {
   id: string; shortId: string; title: string; bounty: number; upvoteCount: number;
+  isSimulated?: boolean; paidReceiptRecorded?: boolean; openPaidClaimPaused?: boolean;
   missionTag?: string | null; isCommunitySpark?: boolean | null;
   streamerHandle: string | null; status: string; expiresAt: string | null;
   videoUrl: string | null; imageUrl?: string | null; inviteToken: string | null; claimDeadline: string | null;
@@ -223,11 +204,6 @@ export default function DareDetailPage() {
   const [upvoteLoading, setUpvoteLoading] = useState(false);
   const [upvoteError, setUpvoteError] = useState<string | null>(null);
 
-  // Action bar state
-  const [addAmount, setAddAmount] = useState('5');
-  const [showAddInput, setShowAddInput] = useState(false);
-  const [txError, setTxError] = useState<string | null>(null);
-
   // Comments state
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -263,10 +239,6 @@ export default function DareDetailPage() {
   }, [shortId]);
 
   // Wagmi tx hooks
-  const { writeContract: writeApprove, data: approveHash, isPending: approvePending } = useWriteContract();
-  const { isSuccess: approveConfirmed } = useWaitForTransactionReceipt({ hash: approveHash });
-  const { writeContract: writeFund, data: fundHash, isPending: fundPending } = useWriteContract();
-  const { isSuccess: fundConfirmed } = useWaitForTransactionReceipt({ hash: fundHash });
 
   // ── Fetch dare ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -523,50 +495,9 @@ export default function DareDetailPage() {
     }
   }, [dare?.bounty, dare?.status, dare?.streamerHandle, dare?.title, shortId]);
 
-  const isOnchainContractsReady = CONTRACT_VALIDATION.coreValid;
-  const onchainConfigError = CONTRACT_VALIDATION.errors.join(' ');
-
-  // ── Add to Pool tx ─────────────────────────────────────────────────────
-  const handleAddToPool = async () => {
-    if (!dare || !isConnected) return;
-    if (!isOnchainContractsReady) {
-      setTxError(onchainConfigError || 'Contract configuration missing. Add pool is temporarily unavailable.');
-      return;
-    }
-    setTxError(null);
-    const amountUnits = parseUnits(addAmount || '5', 6);
-    try {
-      writeApprove({
-        address: USDC_ADDRESS,
-        abi: USDC_ABI,
-        functionName: 'approve',
-        args: [CONTRACT_ADDR, amountUnits],
-      });
-    } catch (err: unknown) {
-      setTxError(err instanceof Error ? err.message : 'Approval failed');
-    }
-  };
-
-  // After approve confirmed → fund
-  useEffect(() => {
-    if (!approveConfirmed || !dare || !isOnchainContractsReady) return;
-    const amountUnits = parseUnits(addAmount || '5', 6);
-    const dareIdBytes = `0x${dare.id.replace(/-/g, '').padEnd(64, '0')}` as `0x${string}`;
-    try {
-      writeFund({
-        address: CONTRACT_ADDR,
-        abi: BASEDARE_ABI,
-        functionName: 'fundBounty',
-        args: [dareIdBytes, amountUnits],
-      });
-    } catch (err: unknown) {
-      setTxError(err instanceof Error ? err.message : 'Fund tx failed');
-    }
-  }, [addAmount, approveConfirmed, dare, isOnchainContractsReady, writeFund]);
-
   // ── Claim (preserved) ──────────────────────────────────────────────────
   const handleClaimRequest = useCallback(async () => {
-    if (!dare || !address) return;
+    if (!dare || !address || dare.openPaidClaimPaused) return;
     if (readContentDelivery(dare.outcomeContractSnapshot)) {
       window.location.assign(`/earn/${encodeURIComponent(dare.shortId || dare.id)}`);
       return;
@@ -729,6 +660,11 @@ export default function DareDetailPage() {
           ],
         };
       }
+      if (!dare.paidReceiptRecorded) return {
+        title: dare.bounty === 0 ? 'Activity completed' : dare.isSimulated ? 'Simulation completed' : 'Proof recorded — payment unconfirmed',
+        tone: 'border-amber-500/20 bg-amber-500/[0.08] text-amber-100',
+        bullets: [dare.bounty === 0 ? 'This free activity has no cash reward.' : dare.isSimulated ? 'This was a simulated activity. No money was sent.' : 'A confirmed settlement receipt is not recorded here. Contact support if you expected payment.'],
+      };
       return {
         title: 'Completed and settled',
         tone: 'border-emerald-500/20 bg-emerald-500/[0.08] text-emerald-100',
@@ -1168,31 +1104,6 @@ export default function DareDetailPage() {
           </section>
         ) : null}
 
-        {/* Tx feedback */}
-        {(approvePending || fundPending) && (
-          <div className="flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-400 text-sm">
-            <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
-            {approvePending ? 'Approving USDC...' : 'Adding to pool...'}
-          </div>
-        )}
-        {fundConfirmed && (
-          <div className="flex items-center gap-3 p-3 bg-green-500/10 border border-green-500/20 rounded-xl text-green-400 text-sm">
-            <CheckCircle className="w-4 h-4 flex-shrink-0" />
-            Successfully added to pool!
-          </div>
-        )}
-        {txError && (
-          <div className="flex items-center gap-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            {txError}
-          </div>
-        )}
-        {!isCommunitySpark && !isOnchainContractsReady && (
-          <div className="flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-300 text-sm">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            {onchainConfigError || 'Contract configuration missing. Pool funding is temporarily unavailable.'}
-          </div>
-        )}
         {upvoteError && (
           <div className="flex items-center gap-3 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -1203,33 +1114,6 @@ export default function DareDetailPage() {
         {/* Action bar (inline, transparent — no fixed black footer overlay) */}
         {!isExpired && !isCommunitySpark && (
           <div className="sticky bottom-[calc(0.85rem+env(safe-area-inset-bottom))] z-30 -mx-1 rounded-[24px] border border-white/[0.12] bg-[rgba(7,8,18,0.9)] p-2 shadow-[0_18px_42px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md md:static md:mx-0 md:rounded-2xl md:bg-[rgba(15,18,38,0.18)] md:p-4 md:shadow-[0_10px_40px_rgba(8,10,24,0.35)] md:backdrop-blur-2xl">
-            {/* Add-to-pool amount input (expandable) */}
-            <AnimatePresence>
-              {showAddInput && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden mb-3"
-                >
-                  <div className="flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-2">
-                    <span className="text-xs text-white/30 font-mono">USDC</span>
-                    <input
-                      type="number" min="1" max="10000" step="1"
-                      value={addAmount}
-                      onChange={e => setAddAmount(e.target.value)}
-                      className="flex-1 bg-transparent text-white font-mono text-sm focus:outline-none"
-                    />
-                    <button
-                      onClick={() => { handleAddToPool(); setShowAddInput(false); }}
-                      disabled={approvePending || fundPending || !isConnected || !isOnchainContractsReady}
-                      className="px-4 py-1.5 bg-green-500 hover:bg-green-400 text-black font-black text-xs rounded-lg transition-colors disabled:opacity-50"
-                    >
-                      Confirm
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
             {/* CTA buttons */}
             <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1241,27 +1125,17 @@ export default function DareDetailPage() {
                   <span className="text-[10px] font-black uppercase tracking-wider">Upvote</span>
                 </button>
 
-                <button
-                  onClick={() => {
-                    if (!isOnchainContractsReady) { setTxError(onchainConfigError || 'Contract configuration missing'); return; }
-                    if (!isConnected) { setTxError('Connect your wallet first'); return; }
-                    setShowAddInput(v => !v);
-                  }}
-                  disabled={approvePending || fundPending || !isOnchainContractsReady}
-                  className="flex min-h-[48px] flex-col items-center gap-1 rounded-xl border border-green-500/20 bg-green-500/10 py-2 text-green-400 transition-all hover:bg-green-500/20 disabled:cursor-not-allowed disabled:opacity-50 md:py-3"
-                >
-                  {approvePending || fundPending
-                    ? <Loader2 className="w-5 h-5 animate-spin" />
-                    : <Zap className="w-5 h-5" />
-                  }
-                  <span className="text-[10px] font-black uppercase tracking-wider">Add Pool</span>
-                </button>
+                <Link href="/create?sparkType=paid&source=dare-detail" className="flex min-h-[48px] flex-col items-center gap-1 rounded-xl border border-yellow-300/20 bg-yellow-300/10 py-2 text-yellow-100 transition-all hover:bg-yellow-300/20 md:py-3">
+                  <Zap className="w-5 h-5" />
+                  <span className="text-[10px] font-black uppercase tracking-wider">Post a new dare</span>
+                </Link>
             </div>
           </div>
         )}
 
         {/* Claim section (preserved for open/target dares) */}
-        {dare.awaitingClaim && !dare.targetWalletAddress && isConnected && !dare.claimRequestWallet && (
+        {dare.openPaidClaimPaused && <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm text-amber-100"><strong>Open paid claims are paused.</strong><p className="mt-1">We’re verifying the payment rail. No reward is reserved for you yet.</p></div>}
+        {!dare.openPaidClaimPaused && dare.awaitingClaim && !dare.targetWalletAddress && isConnected && !dare.claimRequestWallet && (
           <div ref={communityJoinRef} className="p-4 bg-purple-500/10 border border-purple-500/20 rounded-2xl scroll-mt-28">
             <h3 className="text-sm font-black text-purple-300 mb-2">
               {isCommunitySpark ? 'Ready to play?' : 'Open Bounty — Claim It'}
@@ -1305,7 +1179,7 @@ export default function DareDetailPage() {
           </div>
         )}
 
-        {dare.awaitingClaim && !dare.targetWalletAddress && !isConnected && !dare.claimRequestWallet && (
+        {!dare.openPaidClaimPaused && dare.awaitingClaim && !dare.targetWalletAddress && !isConnected && !dare.claimRequestWallet && (
           <div ref={communityJoinRef} className="rounded-2xl border border-[#f5c518]/20 bg-[linear-gradient(145deg,rgba(245,197,24,.1),rgba(79,45,120,.08))] p-4 scroll-mt-28">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#ffe36a]">
               {isSocialWebview ? `Opened inside ${socialWebviewLabel}` : isCommunitySpark ? 'Want to play later?' : 'Not ready to claim yet?'}
@@ -1332,7 +1206,7 @@ export default function DareDetailPage() {
           </div>
         )}
 
-        {dare.awaitingClaim && dare.claimRequestStatus === 'PENDING' && dare.claimRequestWallet && (
+        {!dare.openPaidClaimPaused && dare.awaitingClaim && dare.claimRequestStatus === 'PENDING' && dare.claimRequestWallet && (
           <div className="p-4 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl">
             <h3 className="text-sm font-black text-cyan-300 mb-2">
               {isCommunitySpark ? 'Join request sent' : 'Activation claim pending'}
@@ -1355,7 +1229,7 @@ export default function DareDetailPage() {
             {readContentDelivery(dare.outcomeContractSnapshot)?.assetType === 'PHOTO'
               ? <img src={dare.videoUrl} alt="Submitted content for this mission" className="w-full rounded-2xl" />
               : <video src={dare.videoUrl} controls className="w-full rounded-2xl" />}
-            {readContentDelivery(dare.outcomeContractSnapshot) ? <div className="p-4 text-sm text-white/65"><a href={dare.videoUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-200 underline">Open original file</a><p className="mt-2">{dare.status === 'VERIFIED' ? 'Approved and paid. Usage is limited to the permissions in this mission’s agreed brief.' : 'Submission for review. Commercial usage starts only after approval and payment.'}</p></div> : null}
+            {readContentDelivery(dare.outcomeContractSnapshot) ? <div className="p-4 text-sm text-white/65"><a href={dare.videoUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-200 underline">Open original file</a><p className="mt-2">{dare.paidReceiptRecorded ? 'Approved and paid. Usage is limited to the permissions in this mission’s agreed brief.' : 'Payment confirmation is required. Commercial usage starts only after approval and payment.'}</p></div> : null}
           </div>
         )}
 

@@ -47,6 +47,14 @@ test('settlement requires success and confidence strictly above threshold', () =
   assert.equal(deriveProofRouteOutcome({ ...base, verificationConfidence: 0.99, verificationSuccess: false }), 'FAIL');
 });
 
+test('launch cash rewards never auto-settle even with clean proof; rejection stays rejection', () => {
+  const base = { requiresManualReview: false, paidMission: false, liveLaunchReview: true, verificationSuccess: true, verificationConfidence: 0.99, autoApproveConfidence: 0.8 };
+  assert.equal(deriveProofRouteOutcome(base), 'REVIEW');
+  assert.equal(deriveProofRouteOutcome({ ...base, proximityDecision: 'REJECT' }), 'REJECT');
+  assert.equal(deriveProofRouteOutcome({ ...base, verificationSuccess: false }), 'FAIL');
+  assert.equal(deriveProofRouteOutcome({ ...base, liveLaunchReview: false }), 'SETTLE');
+});
+
 // --- buildSubmissionKey: stable per (dare, media), dedups replays -------------
 
 test('same media on the same dare → identical key (blocks replay)', () => {

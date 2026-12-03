@@ -304,6 +304,7 @@ function CreateDareContent() {
   const watchTimeUnit = watch('timeUnit');
   const watchVenueId = watch('venueId');
   const watchSparkType = watch('sparkType');
+  const watchStreamerTag = watch('streamerTag');
   const isCommunitySpark = watchSparkType === 'COMMUNITY';
   const paymentReadiness = usePaymentReadiness(!isCommunitySpark && !isSimulationMode);
   const isVenueSignalCheckout = Boolean(
@@ -635,6 +636,9 @@ function CreateDareContent() {
   const formattedBalance = usdcBalance ? formatUnits(usdcBalance, 6) : '0';
   const missionObjective = String(watchTitle ?? '').trim();
   const hasMissionObjective = missionObjective.length >= 3;
+  const targetTag = String(watchStreamerTag ?? '').trim().toLowerCase();
+  const needsFixedTarget = !isCommunitySpark && !isSimulationMode && !isSprintMission;
+  const hasFixedTarget = /^@[a-z0-9_]+$/.test(targetTag) && !['@open', '@everyone', '@anyone', '@all'].includes(targetTag);
   const hasRewardReady = isCommunitySpark || normalizedWatchAmount >= 5;
   const hasDeadlineReady = activeContentDelivery ? Boolean(readContentDelivery({ contentDelivery: activeContentDelivery })) : Number.isFinite(Number(watchTimeValue)) && Number(watchTimeValue) >= 1;
   const hasLocationReady = hasMapDareIntent
@@ -647,6 +651,8 @@ function CreateDareContent() {
     (paymentReadiness.state === 'ready' && isOnchainContractsReady && hasRewardReady && !hasInsufficientBalance);
   const launchBlocker = !isCommunitySpark && !isSimulationMode && paymentReadiness.state !== 'ready'
     ? paymentReadiness.state === 'checking' ? 'Checking payment setup before funding.' : 'Paid dares are temporarily unavailable. You can keep editing this draft.'
+    : needsFixedTarget && !hasFixedTarget
+    ? 'Choose the verified recipient before funding. Open-to-anyone cash rewards are paused.'
     : activeContentDelivery && !contentRightsReleased
     ? 'Content commissions are not open yet. You can prepare a draft; funding opens after usage terms are reviewed.'
     : !hasMissionObjective
@@ -670,6 +676,8 @@ function CreateDareContent() {
                 : null;
   const launchGateLabel = !isCommunitySpark && !isSimulationMode && paymentReadiness.state !== 'ready'
     ? 'Funding unavailable'
+    : needsFixedTarget && !hasFixedTarget
+    ? 'Choose recipient'
     : activeContentDelivery && !contentRightsReleased
     ? 'Content Launch Pending'
     : !hasMissionObjective
@@ -1429,18 +1437,18 @@ function CreateDareContent() {
               {/* 1. TARGET (Optional) */}
               <div className="space-y-3">
                 <label className="flex items-center gap-2 text-xs md:text-sm font-bold text-purple-400 uppercase tracking-widest">
-                  <Users className="w-3.5 h-3.5 md:w-4 md:h-4" /> Target <span className="text-gray-500 text-[9px] md:text-[10px] font-normal lowercase">(optional)</span>
+                  <Users className="w-3.5 h-3.5 md:w-4 md:h-4" /> Target <span className="text-gray-500 text-[9px] md:text-[10px] font-normal lowercase">{needsFixedTarget ? '(required for cash)' : '(optional)'}</span>
                 </label>
                 <input
                   {...register('streamerTag')}
-                  placeholder={isCommunitySpark ? '@everyone locked for public community proof' : '@username or @everyone for open dare'}
+                  placeholder={isCommunitySpark ? '@everyone locked for public community proof' : '@verified_username'}
                   disabled={isCommunitySpark}
                   className={`${dentInputClass} h-12 w-full rounded-xl pl-4 text-base font-bold text-white placeholder:text-white/20 transition-all focus:border-purple-500/50 focus:bg-white/[0.05] focus:outline-none md:h-16 md:pl-6 md:text-xl`}
                 />
                 <p className="text-[10px] md:text-xs text-gray-500 font-mono">
                   {isCommunitySpark
                     ? 'Open by default so anyone nearby can join.'
-                    : 'Use @everyone for open dares anyone can complete'}
+                    : needsFixedTarget ? 'The verified recipient is bound when funds enter escrow. Open paid claims are paused.' : 'Simulation or a managed draft does not promise a live payout.'}
                 </p>
                 {errors.streamerTag && (
                   <p className="text-red-400 text-xs md:text-sm">{errors.streamerTag.message}</p>

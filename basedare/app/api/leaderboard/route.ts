@@ -73,6 +73,11 @@ export async function GET(request: NextRequest) {
         by: ['streamerHandle'],
         where: {
           status: 'VERIFIED',
+          isSimulated: false,
+          bounty: { gt: 0 },
+          txHash: { not: null },
+          verifyTxHash: { not: null },
+          onChainDareId: { not: null },
           streamerHandle: { not: null },
           verifiedAt: period === 'WEEKLY' ? { gte: weekStart, lt: weekEnd } : undefined,
         },

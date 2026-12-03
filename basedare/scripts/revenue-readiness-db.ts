@@ -152,7 +152,7 @@ async function main() {
   await prisma.dare.update({ where: { id: dare.id }, data: { isSimulated: true } });
   const settled = await approveDareWithPayout({ dareId: dare.id, sourceContext: 'LOCAL_DB_TEST', appealStatus: 'APPROVED' });
   assert.equal(settled.status, 'VERIFIED'); assert.equal(settled.txHash, null);
-  assert.deepEqual(settled.payout, { totalBounty: 100, streamer: 96, house: 4, referrer: 0 });
+  assert.deepEqual(settled.payout, { totalBounty: 100, streamer: 0, house: 0, referrer: 0 });
   await approval(dare.id);
   assert.equal(await prisma.notification.count({ where: { type: 'DARE_VERIFIED', wallet: winnerWallet } }), 1);
   assert.equal((await appeal(dare.id)).status, 400, 'Completed work cannot reopen an appeal');

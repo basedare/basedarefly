@@ -1,4 +1,4 @@
-import { hasRecordedRewardFunding } from '@/lib/reward-funding';
+import { hasRecordedRewardFunding, OPEN_PAID_ESCROW_SUPPORTED } from '@/lib/reward-funding';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -117,6 +117,9 @@ export async function POST(
 
     if (dare.bounty > 0 && !hasRecordedRewardFunding(dare)) {
       return NextResponse.json({ success: false, code: 'REWARD_NOT_FUNDED', error: 'This reward has no confirmed funding record. Please choose another mission.' }, { status: 409 });
+    }
+    if (dare.bounty > 0 && !OPEN_PAID_ESCROW_SUPPORTED) {
+      return NextResponse.json({ success: false, code: 'OPEN_PAID_ESCROW_UNAVAILABLE', error: 'Open paid claims are paused while we verify the recipient and payment rail. No reward has been reserved for you.' }, { status: 503 });
     }
 
     const needsContentRights = requiresSponsorCommercialReuseConsent(dare.outcomeContractSnapshot);

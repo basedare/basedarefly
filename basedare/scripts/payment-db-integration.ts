@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
 import { ethers } from 'ethers';
+import { createPublicClient, http, type Hash } from 'viem';
 import { prisma } from '@/lib/prisma';
+import { assertActivePayoutEscrow, assertPayoutReceipts, livePayoutExpectation } from '@/lib/payout-safety';
 
 const db = new URL(process.env.DATABASE_URL || '');
 const rpc = new URL(process.env.PAYMENT_TEST_RPC || '');
@@ -50,8 +52,17 @@ async function main() {
   const results = await Promise.all([register(valid.dare.id, valid.hash), register(valid.dare.id, valid.hash)]);
   assert.deepEqual(results.map(r => r.status), [200, 200]);
   assert.equal(notifications, 1);
-  assert.equal((await prisma.dare.findUniqueOrThrow({ where: { id: valid.dare.id } })).status, 'PENDING_ACCEPTANCE');
-  await (await (bounty.connect(referee) as ethers.Contract).verifyAndPayout(valid.id)).wait();
+  const registered = await prisma.dare.findUniqueOrThrow({ where: { id: valid.dare.id } });
+  assert.equal(registered.status, 'PENDING_ACCEPTANCE');
+  const expected = livePayoutExpectation(registered, { bounty: await bounty.getAddress(), usdc: await token.getAddress(), platform: owner.address });
+  const escrow = await bounty.bounties(valid.id);
+  assertActivePayoutEscrow(expected, [escrow[0], escrow[1], escrow[2], escrow[3], escrow[4]]);
+  const settled = await (bounty.connect(referee) as ethers.Contract).verifyAndPayout(valid.id);
+  await settled.wait();
+  const receiptReader = createPublicClient({ transport: http(rpc.href) });
+  const sourceReceipt = await receiptReader.getTransactionReceipt({ hash: valid.hash as Hash });
+  const payoutReceipt = await receiptReader.getTransactionReceipt({ hash: settled.hash as Hash });
+  assertPayoutReceipts(expected, sourceReceipt, payoutReceipt, settled.hash as Hash);
   assert.equal(await usdc.balanceOf(contributor.address), 4_800_000n);
   assert.equal(await usdc.balanceOf(owner.address), 200_000n);
   await prisma.dare.update({ where: { id: valid.dare.id }, data: { status: 'VERIFIED' } });

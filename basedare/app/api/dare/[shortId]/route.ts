@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { reconcileFundingDare } from '@/lib/bounty-reconciliation';
 import { getStakerAvatarMap, resolveDareImageUrl } from '@/lib/dare-images';
 import { getActionSportsCommunitySparkByStreamId } from '@/lib/action-sports-community-sparks';
+import { hasRecordedRewardPayout, OPEN_PAID_ESCROW_SUPPORTED } from '@/lib/reward-funding';
 
 export async function GET(
   request: NextRequest,
@@ -45,6 +46,9 @@ export async function GET(
       shortId: reconciledDare.shortId || reconciledDare.id.slice(0, 8),
       title: communitySparkPlay?.title ?? reconciledDare.title,
       bounty: reconciledDare.bounty,
+      isSimulated: reconciledDare.isSimulated,
+      paidReceiptRecorded: hasRecordedRewardPayout(reconciledDare),
+      openPaidClaimPaused: !OPEN_PAID_ESCROW_SUPPORTED && reconciledDare.bounty > 0 && !reconciledDare.targetWalletAddress && ['PENDING', 'AWAITING_CLAIM', 'FUNDING'].includes(reconciledDare.status),
       missionTag: reconciledDare.tag,
       isCommunitySpark,
       communitySparkPlay,

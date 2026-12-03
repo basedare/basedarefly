@@ -18,6 +18,8 @@
   ],
   "safety": [
     "safety:static",
+    "test:payout-safety",
+    "test:payments:db",
     "test:refund-safety",
     "test:http-redirect-security"
   ],

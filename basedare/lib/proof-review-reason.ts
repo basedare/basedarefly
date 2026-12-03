@@ -18,6 +18,7 @@ export interface ReviewReasonInput {
   sentinelRequested: boolean;
   paidMission: boolean;
   highValue: boolean;
+  liveLaunchReview?: boolean;
 }
 
 /**
@@ -36,6 +37,8 @@ export function composeReviewReason(input: ReviewReasonInput): string {
     clauses.push('Paid venue/brand mission requires referee review.');
   } else if (input.highValue) {
     clauses.push('High-value bounty requires manual verification.');
+  } else if (input.liveLaunchReview) {
+    clauses.push('Launch cash rewards require a human referee before settlement.');
   }
 
   if (input.proximityForcedReview && input.proximityReason) {

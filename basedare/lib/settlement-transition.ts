@@ -38,6 +38,8 @@ export function deriveProofRouteOutcome(input: {
   proximityDecision?: string | null;
   requiresManualReview: boolean;
   paidMission: boolean;
+  /** All otherwise auto-approvable live rewards require a human during launch. */
+  liveLaunchReview?: boolean;
   verificationSuccess: boolean;
   verificationConfidence: number;
   autoApproveConfidence: number;
@@ -49,7 +51,7 @@ export function deriveProofRouteOutcome(input: {
     Number.isFinite(input.verificationConfidence) &&
     input.verificationConfidence > input.autoApproveConfidence
   ) {
-    return 'SETTLE';
+    return input.liveLaunchReview ? 'REVIEW' : 'SETTLE';
   }
   return 'FAIL';
 }

@@ -13,6 +13,8 @@ const hash = `0x${'1'.repeat(64)}`;
 type Row = {
   id: string; status: string; isSimulated: boolean; onChainDareId: string | null;
   claimDeadline: Date; txHash: string;
+  expiresAt?: Date; targetWalletAddress?: string; bounty?: number; claimedBy?: string;
+  payoutLeaseAt?: Date | null; videoUrl?: string;
 };
 function row(id = 'live', isSimulated = false): Row {
   return { id, status: 'AWAITING_CLAIM', isSimulated, onChainDareId: '7', claimDeadline: new Date(Date.now() - 60_000), txHash: hash };
@@ -22,7 +24,8 @@ function fixture() {
     rows: [row()], updates: [] as string[], events: [] as Array<{ metadata: { simulated: boolean } }>,
     queries: 0, walletClients: 0, writes: 0, receipts: 0, codeReads: 0, alerts: 0,
     chain: 8453, code: '0x1234' as string | undefined, gas: BigInt(1), offline: false,
-    missingKey: false, receiptFails: false, settlement: 'NONE',
+    missingKey: false, receiptFails: false, settlement: 'NONE', payoutReceiptFails: false,
+    refundReceiptFails: false, preflightFails: false, escrowAbsent: false, rejectLease: false,
     values: {} as Record<string, unknown>, afterUpdate: () => {},
   };
 }
@@ -42,7 +45,7 @@ const client = {
   getBytecode: async () => { state.codeReads++; return state.code; },
   getBalance: async () => state.gas,
   readContract: async ({ functionName }: { functionName: string }) => {
-    if (functionName === 'bounties') return [BigInt(5_000_000), platform, referee, 'fixture', false];
+    if (functionName === 'bounties') return [state.escrowAbsent ? 0n : 5_000_000n, platform, referee, 'fixture', false];
     const values: Record<string, unknown> = {
       USDC: usdc, PLATFORM_WALLET: platform, AI_REFEREE_ADDRESS: referee,
       platformFeePercent: BigInt(4), referralFeePercent: BigInt(0), totalFeePercent: BigInt(4), decimals: 6,
@@ -53,6 +56,14 @@ const client = {
 };
 Module._load = function(this: unknown, name: string, ...args: unknown[]) {
   if (name === '@/lib/prisma') return { prisma: { dare: {
+    findUnique: async ({ where }: { where: { id: string } }) => state.rows.find(item => item.id === where.id),
+    findUniqueOrThrow: async ({ where }: { where: { id: string } }) => state.rows.find(item => item.id === where.id),
+    updateMany: async ({ where, data }: { where: { id: string; status: string }; data: Partial<Row> }) => {
+      const current = state.rows.find(item => item.id === where.id)!;
+      if (current.status !== where.status || state.rejectLease) return { count: 0 };
+      if (data.status === 'REFUNDED') assert.ok(state.receipts > 0);
+      Object.assign(current, data); state.updates.push(current.id); return { count: 1 };
+    },
     findMany: async (input: { where: { status: string; claimDeadline: { lt: Date } }; take: number }) => {
       state.queries++;
       assert.equal(input.where.status, 'AWAITING_CLAIM');
@@ -82,6 +93,14 @@ Module._load = function(this: unknown, name: string, ...args: unknown[]) {
     findBountySettlementEvent: async () => ({ type: state.settlement, txHash: hash, blockNumber: BigInt(1) }),
   };
   if (name === '@/lib/dare-approval') return { syncLinkedCampaignForDareState: async () => {} };
+  if (name === '@/lib/payout-safety-server') return { assertLivePayoutReady: async () => { if (state.preflightFails) throw Error('Fixture escrow mismatch'); }, confirmLiveRefund: async () => {
+    if (state.refundReceiptFails) throw Error('Fixture refund receipt mismatch');
+    state.receipts++; return hash;
+  }, confirmLivePayout: async () => {
+    if (state.payoutReceiptFails) throw Error('Payout receipt mismatch');
+    state.receipts++;
+    return hash;
+  } };
   if (name === '@/lib/founder-events') return { recordDareFounderEventSafe: async (event: { metadata: { simulated: boolean } }) => { state.events.push(event); } };
   if (name === '@/lib/telegram') return { alertError: async () => { state.alerts++; } };
   if (name === 'viem') return {
@@ -95,8 +114,8 @@ Module._load = function(this: unknown, name: string, ...args: unknown[]) {
   return originalLoad.call(this, name, ...args);
 };
 const { POST } = require('../app/api/refund/expired/route');
-function request(authorized = true) {
-  return new NextRequest('https://fixture.invalid/api/refund/expired', {
+function request(authorized = true, id?: string) {
+  return new NextRequest(`https://fixture.invalid/api/refund/expired${id ? `?dareId=${id}` : ''}`, {
     method: 'POST', headers: authorized ? { Authorization: 'Bearer fixture-only-refund-secret' } : {},
   });
 }
@@ -195,6 +214,12 @@ test('expired refunds preserve live funds when configuration or settlement is un
     assert.equal(state.rows[0].status, 'REFUNDED');
     assert.equal(state.events[0].metadata.simulated, false);
   });
+  await t.test('a payout event alone cannot reconcile an expired row without receipt validation', async () => {
+    reset(); state.receiptFails = true; state.settlement = 'PAYOUT'; state.payoutReceiptFails = true;
+    const body = await (await POST(request())).json();
+    assert.equal(body.failed, 1); assert.equal(state.rows[0].status, 'AWAITING_CLAIM');
+    assert.equal(state.updates.length, 0);
+  });
   await t.test('readiness is refreshed for each live row', async () => {
     reset(); state.rows = [row('first'), row('second')];
     state.afterUpdate = () => { state.code = '0x'; };
@@ -202,5 +227,31 @@ test('expired refunds preserve live funds when configuration or settlement is un
     assert.equal(body.refunded, 1); assert.equal(body.failed, 1);
     assert.equal(state.rows[1].status, 'AWAITING_CLAIM');
     assert.equal(state.writes, 1); assert.deepEqual(state.updates, ['first']);
+  });
+});
+
+test('single-dare launch refund cannot touch unrelated or accepted rewards', async t => {
+  function target(overrides: Partial<Row> = {}) {
+    reset(); state.rows = [{ ...row('target'), status: 'PENDING_ACCEPTANCE', expiresAt: new Date(Date.now() - 60_000), targetWalletAddress: platform, bounty: 5, ...overrides }, row('unrelated')];
+  }
+  await t.test('actually expired unaccepted target settles only after confirmed refund', async () => {
+    target(); const response = await POST(request(true, 'target')); assert.equal(response.status, 200);
+    assert.equal(state.rows[0].status, 'REFUNDED'); assert.equal(state.rows[1].status, 'AWAITING_CLAIM');
+    assert.equal(state.queries, 0); assert.equal(state.writes, 1); assert.ok(state.receipts > 0);
+  });
+  await t.test('unexpired, accepted, simulated, or submitted rows are not eligible', async () => {
+    for (const overrides of [{ expiresAt: new Date(Date.now() + 60_000) }, { status: 'PENDING' }, { isSimulated: true }, { claimedBy: platform }, { videoUrl: 'fixture' }]) {
+      target(overrides); assert.equal((await POST(request(true, 'target'))).status, 409); assert.equal(state.writes, 0); assert.equal(state.updates.length, 0);
+    }
+  });
+  await t.test('lost race, unavailable gate and wrong escrow prevent refund broadcast', async () => {
+    target(); state.rejectLease = true; assert.equal((await POST(request(true, 'target'))).status, 409); assert.equal(state.writes, 0);
+    target(); state.code = '0x'; assert.equal((await POST(request(true, 'target'))).status, 503); assert.equal(state.writes, 0);
+    target(); state.preflightFails = true; assert.equal((await POST(request(true, 'target'))).status, 500); assert.equal(state.writes, 0); assert.equal(state.rows[0].status, 'EXPIRED');
+  });
+  await t.test('inconclusive receipt does not mark refunded; receipt recovery never sends twice', async () => {
+    target(); state.refundReceiptFails = true; assert.equal((await POST(request(true, 'target'))).status, 500); assert.equal(state.rows[0].status, 'EXPIRED');
+    target({ status: 'EXPIRED' }); state.escrowAbsent = true; state.settlement = 'REFUND';
+    assert.equal((await POST(request(true, 'target'))).status, 200); assert.equal(state.writes, 0); assert.equal(state.rows[0].status, 'REFUNDED');
   });
 });

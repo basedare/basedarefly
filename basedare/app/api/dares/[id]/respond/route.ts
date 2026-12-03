@@ -40,6 +40,7 @@ export async function POST(
         targetWalletAddress: true,
         claimedBy: true,
         claimedAt: true,
+        expiresAt: true,
         stakerAddress: true,
         streamerHandle: true,
       },
@@ -93,21 +94,26 @@ export async function POST(
       );
     }
 
+    const now = new Date();
+    if (dare.expiresAt && dare.expiresAt <= now) return NextResponse.json({ success: false, error: 'This dare has expired.' }, { status: 409 });
+
     const accepted = action === 'ACCEPT';
-    const updatedDare = await prisma.dare.update({
-      where: { id: dareId },
+    const changed = await prisma.dare.updateMany({
+      where: { id: dareId, status: DARE_STATUS_PENDING_ACCEPTANCE, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
       data: accepted
         ? {
             status: 'PENDING',
             claimedBy: authorizedWallet,
-            claimedAt: new Date(),
+            claimedAt: now,
           }
         : {
             status: DARE_STATUS_DECLINED,
             claimedBy: null,
             claimedAt: null,
           },
-      select: {
+    });
+    if (changed.count !== 1) return NextResponse.json({ success: false, error: 'Dare has changed or expired.' }, { status: 409 });
+    const updatedDare = await prisma.dare.findUniqueOrThrow({ where: { id: dareId }, select: {
         id: true,
         shortId: true,
         status: true,

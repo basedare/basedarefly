@@ -278,6 +278,7 @@ export default function SubmitEvidence({
       | {
           status?: string;
           verification?: { confidence?: number; reason?: string };
+          payout?: { settled?: boolean; simulated?: boolean };
           appealable?: boolean;
           message?: string;
         }
@@ -297,10 +298,8 @@ export default function SubmitEvidence({
 
       toast({
         variant: 'success',
-        title: 'Dare Verified!',
-        description: result.verification?.confidence
-          ? `Beta AI Referee verified with ${(result.verification.confidence * 100).toFixed(0)}% confidence. Payout processing.`
-          : 'Your proof has been verified. Payout is being processed.',
+        title: result.payout?.settled ? 'Dare verified & paid!' : 'Dare verified!',
+        description: result.payout?.settled ? 'The settlement receipt is confirmed.' : result.payout?.simulated ? 'Simulation completed. No money was sent.' : 'Your proof is verified. Check the dare receipt for any payment status.',
         duration: 8000,
       });
     } else if (result.status === 'FAILED') {

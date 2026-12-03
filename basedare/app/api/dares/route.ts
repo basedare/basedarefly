@@ -6,7 +6,7 @@ import { getStakerAvatarMap, resolveDareImageUrl } from '@/lib/dare-images';
 import { isCommunitySparkRecord } from '@/lib/community-spark-map-policy';
 import { getActionSportsCommunitySparkByStreamId } from '@/lib/action-sports-community-sparks';
 import { calculateCreatorPayout } from '@/lib/creator-mission-policy';
-import { hasRecordedRewardFunding } from '@/lib/reward-funding';
+import { hasDisplayableRealReward, hasRecordedRewardPayout } from '@/lib/reward-funding';
 
 const PUBLIC_DARE_QUERY_TIMEOUT_MS = 900;
 const PUBLIC_DARE_FALLBACK_COOLDOWN_MS = 30_000;
@@ -219,7 +219,7 @@ export async function GET(request: NextRequest) {
           ...toPublicDare(dare),
           imageUrl: resolveDareImageUrl(dare, stakerAvatarMap),
           isSimulated: dare.isSimulated,
-          paidRewardUsdc: dare.status === 'VERIFIED' && hasRecordedRewardFunding(dare) && /^0x[0-9a-f]{64}$/i.test(dare.verifyTxHash ?? '') ? calculateCreatorPayout(dare.bounty) : null,
+          paidRewardUsdc: hasRecordedRewardPayout(dare) ? calculateCreatorPayout(dare.bounty) : null,
         }))
       );
       response.headers.set('Cache-Control', 'private, no-store');
@@ -228,7 +228,7 @@ export async function GET(request: NextRequest) {
 
     // Otherwise, format for the public feed (legacy format)
     // Also mark expired dares based on expiresAt for frontend display
-    const formattedDares = reconciledDares.map(dare => {
+    const formattedDares = reconciledDares.filter(hasDisplayableRealReward).map(dare => {
       const isExpiredByDate = dare.expiresAt && new Date(dare.expiresAt) < now;
       const effectiveStatus = isExpiredByDate ? 'EXPIRED' : dare.status;
       const isCommunitySpark = isCommunitySparkRecord({ bounty: dare.bounty, missionTag: dare.tag });

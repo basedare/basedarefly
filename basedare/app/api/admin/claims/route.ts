@@ -1,4 +1,4 @@
-import { hasRecordedRewardFunding } from '@/lib/reward-funding';
+import { hasRecordedRewardFunding, OPEN_PAID_ESCROW_SUPPORTED } from '@/lib/reward-funding';
 import { missionReturnPath } from '@/lib/mission-return-path';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -147,6 +147,9 @@ export async function PUT(request: NextRequest) {
     if (decision === 'APPROVE') {
       if (dare.bounty > 0 && !hasRecordedRewardFunding(dare)) {
         return NextResponse.json({ success: false, code: 'REWARD_NOT_FUNDED', error: 'This reward has no confirmed funding record. Please choose another mission.' }, { status: 409 });
+      }
+      if (dare.bounty > 0 && !OPEN_PAID_ESCROW_SUPPORTED) {
+        return NextResponse.json({ success: false, code: 'OPEN_PAID_ESCROW_UNAVAILABLE', error: 'Open paid claims are paused. Assigning a claimant in the database cannot change the escrow beneficiary.' }, { status: 503 });
       }
 
       // Revalidate at decision time: not expired/claimed/terminal, no

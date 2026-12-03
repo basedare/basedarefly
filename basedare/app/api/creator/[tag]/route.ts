@@ -5,6 +5,8 @@ import { deriveIdentityHandle, deriveIdentityPlatform, selectPrimaryTag } from '
 import { deriveCreatorTrustProfile } from '@/lib/creator-trust';
 import { isCreatorReviewTableMissingError } from '@/lib/creator-reviews';
 import { isPlaceTagTableMissingError } from '@/lib/place-tags';
+import { hasRecordedRewardPayout } from '@/lib/reward-funding';
+import { calculateCreatorPayout } from '@/lib/creator-mission-policy';
 
 /**
  * GET /api/creator/[tag]
@@ -88,7 +90,7 @@ export async function GET(
             orderBy: { createdAt: 'desc' },
             select: {
                 id: true, shortId: true, title: true, bounty: true,
-                status: true, expiresAt: true, createdAt: true,
+                status: true, expiresAt: true, createdAt: true, isSimulated: true, txHash: true, verifyTxHash: true, onChainDareId: true,
                 streamerHandle: true, claimRequestTag: true,
             },
         });
@@ -103,12 +105,12 @@ export async function GET(
         const approved = completed + payoutQueued;
         const live = allDares.filter(d => ['PENDING', 'AWAITING_CLAIM', 'PENDING_REVIEW'].includes(d.status)).length;
         const earnedFromDares = allDares
-            .filter(d => d.status === 'VERIFIED')
-            .reduce((sum, d) => sum + d.bounty, 0);
+            .filter(hasRecordedRewardPayout)
+            .reduce((sum, d) => sum + calculateCreatorPayout(d.bounty), 0);
         const totalPool = allDares.reduce((sum, d) => sum + d.bounty, 0);
         const minBounty = allDares.length > 0 ? Math.min(...allDares.map(d => d.bounty)) : 0;
         const averageBounty = total > 0 ? Math.round(totalPool / total) : 0;
-        const totalEarned = Math.max(streamTag?.totalEarned ?? 0, earnedFromDares);
+        const totalEarned = earnedFromDares;
         const completedCount = Math.max(streamTag?.completedDares ?? 0, completed);
         const approvedCount = Math.max(completedCount + payoutQueued, approved);
         const acceptRate = total > 0 ? Math.round((approvedCount / total) * 100) : 0;

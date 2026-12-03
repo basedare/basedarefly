@@ -3,13 +3,14 @@ import { missionReturnPath } from '@/lib/mission-return-path';
 import { hasContentRightsAcceptance, contentSubmissionProblem } from '@/lib/content-rights-server';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createPublicClient, createWalletClient, formatEther, http, isAddress, parseEther, type Address, keccak256, toBytes } from 'viem';
+import { createPublicClient, createWalletClient, formatEther, http, parseEther, type Address, keccak256, toBytes } from 'viem';
 import { getLivepeerStream } from '@/lib/livepeer-stream';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
 import { checkRateLimit, getClientIp, RateLimiters, createRateLimitHeaders } from '@/lib/rate-limit';
-import { isBountySimulationMode } from '@/lib/bounty-mode';
+import { settlementKind } from '@/lib/payout-safety';
+import { assertLivePayoutReady, confirmLivePayout } from '@/lib/payout-safety-server';
 import { getBaseChain, getBaseRpcUrl, isBaseMainnet } from '@/lib/base-chain';
 import { alertError, alertSentinelReviewRequired, alertVerification } from '@/lib/telegram';
 import { verifyInternalApiKey } from '@/lib/api-auth';
@@ -59,8 +60,6 @@ const rpcUrl = getBaseRpcUrl();
 
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
 const LIVEPEER_API_KEY = process.env.LIVEPEER_API_KEY;
-const isContractDeployed = isAddress(BOUNTY_CONTRACT_ADDRESS);
-const FORCE_SIMULATION = isBountySimulationMode();
 
 // Fee distribution constants (matching BaseDareBountyV2)
 const STREAMER_FEE_PERCENT = 96;
@@ -407,7 +406,6 @@ async function validateProof(
 async function respondWithCurrentDareOutcome(dareId: string) {
   const current = await prisma.dare.findUnique({
     where: { id: dareId },
-    select: { status: true, evidenceDecision: true, reportedOutcome: true },
   });
   if (!current) {
     return NextResponse.json({ success: false, error: 'Dare not found', code: 'NOT_FOUND' }, { status: 404 });
@@ -426,6 +424,10 @@ async function respondWithCurrentDareOutcome(dareId: string) {
       { status: 409 },
     );
   }
+  if (current.status === 'VERIFIED' && settlementKind(current) === 'LIVE') {
+    try { await confirmLivePayout(current, current.verifyTxHash); }
+    catch { return NextResponse.json({ success: false, code: 'PAYOUT_RECONCILIATION_REQUIRED', error: 'Proof is recorded, but settlement could not be confirmed. Please contact support.' }, { status: 409 }); }
+  }
   return NextResponse.json({
     success: true,
     code: 'ALREADY_PROCESSED',
@@ -435,6 +437,7 @@ async function respondWithCurrentDareOutcome(dareId: string) {
       evidenceDecision: current.evidenceDecision,
       reportedOutcome: current.reportedOutcome,
       alreadyProcessed: true,
+      ...(current.status === 'VERIFIED' ? { payout: { settled: settlementKind(current) === 'LIVE', simulated: settlementKind(current) === 'SIMULATED', txHash: current.verifyTxHash } } : {}),
     },
   });
 }
@@ -765,10 +768,12 @@ export async function POST(req: NextRequest) {
     // dares (enforced above). Non-gated dares may have a null key (no dedup).
     const submissionKey = buildSubmissionKey(dare.id, dare.proofCid ?? dare.videoUrl ?? null);
     const paidMission = isPaidMission({ venueId: dare.venueId, tag: dare.tag });
+    const liveLaunchReview = settlementKind(dare) === 'LIVE';
     const routeOutcome: ProofRouteOutcome = deriveProofRouteOutcome({
       proximityDecision: proximity?.decision ?? null,
       requiresManualReview: verification.requiresManualReview,
       paidMission,
+      liveLaunchReview,
       verificationSuccess: verification.success,
       verificationConfidence: verification.confidence,
       autoApproveConfidence: 0.80,
@@ -807,6 +812,7 @@ export async function POST(req: NextRequest) {
           sentinelRequested: sentinelReviewRequested,
           paidMission,
           highValue: dare.bounty >= AUTO_APPROVE_THRESHOLD,
+          liveLaunchReview,
         })
       : null;
     const proofMedia = proofData?.videoUrl || dare.videoUrl || streamUrl || null;
@@ -1064,7 +1070,7 @@ export async function POST(req: NextRequest) {
           },
           message: sentinelReviewRequested
             ? 'Proof submitted successfully. Sentinel review is now active and a referee has been pinged.'
-            : `Proof submitted successfully. Bounties ≥$${AUTO_APPROVE_THRESHOLD} require manual review for security. An admin will review within 24-48 hours.`,
+            : 'Proof submitted successfully. A human referee must approve the proof before any cash payout.',
         },
       });
     }
@@ -1074,7 +1080,7 @@ export async function POST(req: NextRequest) {
       let txHash: string | null = null;
       let blockNumber: string | null = null;
       const completedAt = new Date();
-      const isCommunitySpark = dare.bounty <= 0 && dare.tag === 'community';
+      const kind = settlementKind(dare);
 
       await recordDareFounderEventSafe({
         eventType: 'proof_submitted',
@@ -1094,15 +1100,16 @@ export async function POST(req: NextRequest) {
 
       // Calculate fee splits
       const totalBounty = dare.bounty;
-      const streamerPayout = (totalBounty * STREAMER_FEE_PERCENT) / 100;
-      const houseFee = (totalBounty * HOUSE_FEE_PERCENT) / 100;
-      const referrerFee = dare.referrerAddress ? (totalBounty * REFERRER_FEE_PERCENT) / 100 : 0;
+      const streamerPayout = kind === 'LIVE' ? (totalBounty * STREAMER_FEE_PERCENT) / 100 : 0;
+      const houseFee = kind === 'LIVE' ? (totalBounty * HOUSE_FEE_PERCENT) / 100 : 0;
+      const referrerFee = kind === 'LIVE' && dare.referrerAddress ? (totalBounty * REFERRER_FEE_PERCENT) / 100 : 0;
 
       console.log(`[PAYOUT] Fee split - Streamer: $${streamerPayout}, House: $${houseFee}, Referrer: $${referrerFee}`);
 
       try {
-        if (isContractDeployed && !dare.isSimulated && !FORCE_SIMULATION) {
+        if (kind === 'LIVE') {
           // Real contract call
+          await assertLivePayoutReady(dare);
           const { publicClient, walletClient, account } = getRefereeClient();
 
           const balanceCheck = await enforceRefereeBalanceCap(
@@ -1183,7 +1190,7 @@ export async function POST(req: NextRequest) {
             });
           }
         } else {
-          console.log(`[REFEREE] Simulated mode - skipping on-chain payout`);
+          console.log(`[REFEREE] ${kind} dare — no real payout`);
         }
 
         // Log referrer payout for tracking
@@ -1200,9 +1207,6 @@ export async function POST(req: NextRequest) {
           proofHash: verification.proofHash,
           proofMedia,
           appealStatus: null,
-          notificationMessage: isCommunitySpark
-            ? `Your proof for "${dare.title}" was approved. This Community Spark is now part of the local grid memory.`
-            : `Your proof for "${dare.title}" was approved. ${streamerPayout.toFixed(2)} USDC has been sent to your wallet.`,
         });
       } catch (successPathError: unknown) {
         const successPathMessage =
@@ -1248,7 +1252,8 @@ export async function POST(req: NextRequest) {
           payout: {
             txHash,
             blockNumber,
-            simulated: dare.isSimulated || !isContractDeployed || FORCE_SIMULATION,
+            simulated: kind === 'SIMULATED',
+            settled: kind === 'LIVE',
             splits: {
               streamer: streamerPayout,
               house: houseFee,

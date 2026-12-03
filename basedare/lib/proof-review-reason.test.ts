@@ -27,6 +27,10 @@ test('high-value-only review keeps the existing generic wording', () => {
   assert.equal(composeReviewReason(base({ highValue: true })), 'High-value bounty requires manual verification.');
 });
 
+test('launch cash review has truthful wording for a low-value reward', () => {
+  assert.equal(composeReviewReason(base({ liveLaunchReview: true })), 'Launch cash rewards require a human referee before settlement.');
+});
+
 test('sentinel-only review keeps the sentinel wording', () => {
   assert.equal(
     composeReviewReason(base({ sentinelRequested: true })),
