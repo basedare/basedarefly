@@ -6,6 +6,17 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planChangedChecks, changedSourcePlan, sourceFingerprint } from './coverage.mjs';
 const suites = JSON.parse(fs.readFileSync(new URL('./scenarios.json', import.meta.url)));
+test('exact home horizon stylesheet and orb changes run discovery regressions', () => {
+  for (const file of ['app/home-horizon.css', 'components/PeeBearOrb.tsx']) {
+    const p = planChangedChecks([file], suites);
+    assert.deepEqual(p.suites, ['discovery']);
+    assert.deepEqual(p.uncovered, []);
+    assert.equal(p.passed, true);
+    assert.ok(p.scripts.includes('test:discovery'));
+  }
+  const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
+  assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
+});
 test('buyer privacy and shared wallet changes select real DB checks and deduplicate commands', () => {
   const p = planChangedChecks(['app/api/brands/route.ts', 'lib/wallet-action-auth-server.ts', 'app/brands/portal/ResponseRail.tsx'], suites);
   assert.equal(p.passed, true); assert.ok(p.scripts.includes('test:buyer-workspace:db'));

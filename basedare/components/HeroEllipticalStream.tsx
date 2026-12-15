@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import ElectricCard from "./ElectricCard";
 import PortalVortex from "./PortalVortex";
@@ -25,33 +24,29 @@ interface HeroDare {
 }
 
 interface HeroProps {
+  paused?: boolean;
   dares?: HeroDare[];
   onCardClick?: (dare: HeroDare) => void;
 }
 
-export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroProps) {
+export default function HeroEllipticalStream({ dares = [], onCardClick, paused = false }: HeroProps) {
   const items: HeroDare[] = (dares.length > 0 ? dares : HOME_ACTIVITY_EXAMPLES).slice(0, 6);
   const itemCount = items.length;
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const timeRef = useRef(0);
+  const timeRef = useRef(Math.PI / 6); // Present one example on the near arc immediately.
+  const groupRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<number>(0);
-  const [isMobile, setIsMobile] = useState(false);
+
 
   const radiiRef = useRef({ x: 550, y: 50, z: 70 });
 
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
 
   useEffect(() => {
     const handleResize = () => {
       const isMobile = window.innerWidth < 768;
       radiiRef.current = {
-        x: isMobile ? 180 : 550,
-        y: isMobile ? 20 : 50,
+        x: isMobile ? 180 : Math.min(660, window.innerWidth * .39),
+        y: isMobile ? 20 : Math.max(56, Math.min(91, window.innerHeight * .08)),
         z: isMobile ? 30 : 70
       };
     };
@@ -78,17 +73,20 @@ export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroPr
         const scale = Math.max(0.7, (z + 1000) / 1000);
 
         el.style.transform = `translate3d(${x}px, ${y}px, ${z}px) scale(${scale})`;
-        el.style.zIndex = (Math.round(z) + 50).toString();
+        // 80 is the bear's plane; the layer boundary is at the outer, clear ends of the ellipse.
+        el.style.zIndex = (Math.round(z) + 80).toString();
       }
     };
 
-    if (reduceMotion) {
+    if (reduceMotion || paused) {
       positionCards();
       return undefined;
     }
 
     const animate = (frameAt: number) => {
-      if (lastFrameAt !== null) {
+      // Keep the active pointer/keyboard target still until interaction ends.
+      const held = groupRef.current?.matches(':focus-within, :active');
+      if (lastFrameAt !== null && !held) {
         const elapsed = Math.min(frameAt - lastFrameAt, 64);
         timeRef.current += (elapsed / ORBIT_DURATION_MS) * Math.PI * 2;
       }
@@ -99,21 +97,21 @@ export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroPr
 
     requestRef.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(requestRef.current);
-  }, [itemCount]);
+  }, [itemCount, paused]);
 
   return (
     <div className="relative w-full h-[500px] sm:h-[600px] md:h-[800px] flex items-center justify-center perspective-[1200px] overflow-hidden">
 
       {/* 1. PORTAL VORTEX - Background Layer */}
-      <PortalVortex />
+      <div className="bd-orbit-glow" aria-hidden="true"><PortalVortex /></div>
 
       {/* 2. ORBITING CARDS - Cards orbit AROUND the bear head */}
-      <div className="absolute top-1/2 left-1/2 w-0 h-0">
+      <div ref={groupRef} className="absolute top-1/2 left-1/2 w-0 h-0">
         {items.map((dare, index) => (
           <div
             key={dare.id || index}
             ref={(el) => { cardRefs.current[index] = el }}
-            className="absolute pointer-events-auto"
+            className="bd-orbit-slot absolute pointer-events-auto"
             style={{
               transform: `translate3d(0px, 0px, -100px) scale(0)`,
               willChange: 'transform',
@@ -140,9 +138,9 @@ export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroPr
         ))}
       </div>
 
-      {/* 3. PEEBEAR HEAD - Center with z-50 so cards orbit around it */}
-      <div className="absolute top-0 left-0 w-full h-full pointer-events-none flex items-center justify-center" style={{ marginTop: '-100px' }}>
-        <div className="relative w-[90%] max-w-[350px] h-auto md:w-[800px] md:h-[800px] md:max-w-none z-[50]">
+      {/* 3. PEEBEAR HEAD - Centered between the rear and front planes so cards orbit around it */}
+      <div className="bd-orbit-layer absolute top-0 left-0 w-full h-full pointer-events-none flex items-center justify-center">
+        <div className="bd-orbit-bear relative w-[90%] max-w-[350px] h-auto md:w-[800px] md:h-[800px] md:max-w-none z-[50]">
           {/* Glow effect */}
           <div
             className="absolute inset-[10%] bg-purple-600/20 rounded-full"
@@ -154,7 +152,8 @@ export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroPr
           />
 
           {/* PeeBear with floating animation */}
-          <motion.img
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
             src="/assets/peebear-head.webp"
             alt="BaseDare God"
             width={800}
@@ -168,21 +167,13 @@ export default function HeroEllipticalStream({ dares = [], onCardClick }: HeroPr
               maskImage: 'linear-gradient(to bottom, black 0%, black 65%, transparent 95%)',
               WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 65%, transparent 95%)',
             }}
-            animate={{ y: isMobile ? [0, -8, 0] : [0, -12, 0] }}
-            transition={{
-              duration: 6,
-              repeat: Infinity,
-              ease: "easeInOut",
-              type: "tween"
-            }}
           />
         </div>
       </div>
 
       {/* Event horizon overlay - renders ABOVE PeeBear to complete the dipping illusion */}
       <div
-        className="absolute top-0 left-0 w-full h-full pointer-events-none flex items-center justify-center z-[60]"
-        style={{ marginTop: '120px' }}
+        className="bd-orbit-shadow absolute top-0 left-0 w-full h-full pointer-events-none flex items-center justify-center z-[60]"
       >
         <div
           className="w-[180px] h-[180px] md:w-[280px] md:h-[280px] rounded-full"

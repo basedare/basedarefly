@@ -1,0 +1,232 @@
+/* Homepage only. No map canvas or global theme overrides. */
+.bd-horizon, .bd-horizon-modes {
+  font-family: var(--font-alpha), Figtree, system-ui, sans-serif;
+  color: #f9f8ff;
+}
+.bd-horizon-modes {
+  position: relative;
+  z-index: 35;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 14px;
+  margin: 0 auto;
+  padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+}
+.bd-horizon-modes button { min-height: 44px; touch-action: manipulation; }
+.bd-horizon-modes button > span { font-size: 10px; color: #bbb6ce; }
+.bd-horizon-modes .street-mode-toggle { width: 76px; }
+.bd-horizon-modes > button {
+  padding-inline: 0; text-transform: none; letter-spacing: -.02em; font-size: 13px;
+  color: #c8c2d3; border-bottom: 2px solid transparent;
+}
+.bd-horizon-modes > button[aria-pressed=true] { color: #ffe091; border-color: #fbd055; }
+.bd-horizon-modes button:focus-visible, .bd-horizon a:focus-visible {
+  outline: 3px solid #8af6ff; outline-offset: 4px;
+}
+.bd-horizon {
+  --stage: clamp(192px, 32svh, 345px);
+  position: relative;
+  width: 100%;
+  text-align: center;
+  isolation: isolate;
+  padding: 0 0 max(16px, env(safe-area-inset-bottom));
+}
+.bd-horizon::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: -9rem -2rem -4rem;
+  background: radial-gradient(ellipse at 50% 48%, #080718cf 7%, #0a0718a6 52%, transparent 90%);
+}
+.bd-horizon__stage {
+  height: var(--stage); width: 100%; position: relative; isolation: isolate;
+  display: grid; place-items: center;
+}
+.bd-horizon__sky {
+  pointer-events: none; position: absolute; left: 50%; top: 50%;
+  width: max(100vw, calc(var(--stage) * 2.75)); height: calc(var(--stage) * 1.24);
+  transform: translate(-50%, -50%);
+  background:
+    url('/assets/home-atlas.svg') center/auto 100% no-repeat,
+    radial-gradient(ellipse 21% 52% at 56% 58%, #f0912266, transparent 84%),
+    radial-gradient(ellipse 28% 58% at 41% 46%, #8f46ff8c, transparent 89%),
+    radial-gradient(ellipse 55% 48% at 35% 39%, #4739b040, transparent 86%);
+  mask-image: linear-gradient(transparent, black 17% 83%, transparent);
+}
+.bd-horizon__art { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.bd-horizon__art .peebear-orb, .bd-horizon__poster {
+  width: calc(var(--stage) * .79); height: calc(var(--stage) * .79);
+  border-radius: 50%; box-shadow: 0 0 1px 1px #f8d89a55, 0 21px 50px #04021590;
+}
+.bd-horizon__poster { background: center/cover no-repeat url('/assets/OrbLiquid.webp'); }
+.bd-horizon__copy { position: relative; z-index: 2; padding-inline: max(0px, env(safe-area-inset-left)) max(0px, env(safe-area-inset-right)); }
+.bd-horizon h1 {
+  font-family: inherit;
+  font-weight: 800; font-size: clamp(2.6rem, 12.3vw, 5.7rem); line-height: .94;
+  letter-spacing: -.065em; text-transform: uppercase;
+  margin: 0 auto; color: #fffcf5; text-wrap: balance;
+}
+.bd-horizon h1 em {
+  display: inline-block; font-style: italic; font-weight: inherit;
+  color: #ffd452; padding-right: .085em; margin-right: -.025em;
+  text-shadow: none;
+}
+.bd-horizon__intro { max-width: 35ch; margin: 17px auto 0; color:#d0cbdc; font-size: clamp(.96rem, 2vw, 1.125rem); line-height: 1.35; font-weight: 500; text-wrap: balance; }
+.bd-horizon__actions { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 20px; }
+.bd-horizon__map {
+  display: flex; gap: 12px; align-items: center; justify-content: center;
+  width: min(335px, 100%); min-height: 56px; padding: 11px 22px;
+  border-radius: 100px; background: linear-gradient(175deg,#ffe992 1%,#ffd452 52%,#ffbc36);
+  color: #1c1305; font-size: 18px; line-height: 1.2; font-weight: 800; letter-spacing: -.025em;
+  box-shadow: 0 8px 34px #ffb53122, inset 0 1px 1px #fff9, inset 0 -1px 0 #fb951f;
+  text-decoration: none; touch-action: manipulation;
+}
+.bd-horizon__map:hover { background: #ffe382; }
+.bd-horizon__map:active { background: #edba36; }
+.bd-horizon__map svg:last-child { margin-left: auto; }
+.bd-horizon__links { display: flex; align-items: center; justify-content: center; gap: 30px; }
+.bd-horizon__links a { display: inline-flex; align-items: center; min-height: 44px; color: #f1eef9; font-size: 15px; font-weight: 700; touch-action: manipulation; }
+.bd-horizon__links a::after { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border-top: 1.5px solid #beb4d4; border-right: 1.5px solid #beb4d4; margin-left: 6px; }
+.bd-horizon__links a:hover { color:#ffe195; }
+.bd-horizon__status, .bd-horizon__status p { margin: 0 auto; font-size: 13px; font-weight: 500; line-height: 1.45; color: #b2acc8; }
+@media(max-width: 374px) {
+  .bd-horizon-modes .street-mode-toggle { width: 58px; }
+  .bd-horizon-modes { gap: 9px; }
+  .bd-horizon h1 { font-size: 12.3vw; }
+}
+@media(max-height: 720px) and (max-width: 1023px) {
+  .bd-horizon { --stage: clamp(123px, calc(52svh - 165px), 202px); }
+  .bd-horizon__intro { margin-top: 10px; }
+  .bd-horizon__actions { margin-top: 12px; gap: 0; }
+  .bd-horizon__map { min-height: 50px; }
+}
+@media(min-width: 1024px) {
+  .bd-horizon { --stage: clamp(280px, 40svh, 455px); padding-bottom: 36px; }
+  .bd-horizon__sky { background-size: auto 105%, auto, auto, auto; }
+  .bd-horizon__art > div { height: var(--stage); width: 100%; }
+  .bd-horizon__art .bd-orbit-bear { height: calc(var(--stage) * .91); width: calc(var(--stage) * 1.61); margin: 0; }
+  .bd-horizon__poster { background: center/contain no-repeat url('/assets/peebear-head.webp'); box-shadow: none; }
+  .bd-horizon__art .bd-orbit-layer { margin-top: 0; }
+  .bd-horizon__art .bd-orbit-shadow { margin-top: calc(var(--stage) * .39); opacity: .24; }
+  .bd-horizon__art .bd-orbit-glow { position: absolute; inset: 0; opacity: .16; pointer-events: none; mask-image: linear-gradient(transparent,black 30% 70%, transparent); }
+  .bd-horizon h1 { font-size: clamp(3rem,min(6.4vw,9svh),6.6rem); }
+  .bd-horizon__intro { max-width: 60ch; }
+  .bd-horizon__actions { flex-direction: row; justify-content: center; gap: 28px; }
+  .bd-horizon__map { width: 245px; }
+  .bd-horizon__status { margin-top: 12px; }
+  .bd-horizon__art .street-orbit-card { width: clamp(142px, 14vw, 206px); height: clamp(135px, 19svh, 188px); }
+  .bd-horizon__art .street-orbit-card { border-radius: 18px; border: 1px solid #acaed946; box-shadow: 0 14px 40px #08091288, inset 0 1px 0 #ffffff18; }
+  .bd-horizon__art .electric-card-top { height: 67%; padding: 10px; background: #111022ed; }
+  .bd-horizon__art .electric-card-top > svg, .bd-horizon__art .electric-card-footer p:nth-child(-n+2) { display: none; }
+  .bd-horizon__art .electric-card-top h3 { font-size: clamp(15px,1.25vw,21px); line-height: 1.05; letter-spacing: -.025em; }
+  .bd-horizon__art .electric-card-top > div { font-size: 10px; margin: 0 0 8px; color: #e3c3fd; border: 0; background: none; padding:0; }
+  .bd-horizon__art .electric-card-footer { height: 33%; background: #171526; border-color: #fff2; }
+  .bd-horizon__art .electric-card-footer p:last-child { font-size: 13px; color:#e5d9ff; font-family: var(--font-alpha), sans-serif; }
+}
+@media(min-width:1280px) {
+  .bd-horizon-modes { width: auto; margin: 0 24px 0 auto; }
+  .bd-horizon-modes .street-mode-toggle { width: 88px; height: 44px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .bd-horizon__art *, .bd-horizon-modes * { animation: none !important; transition: none !important; }
+  .bd-horizon__art .bd-orbit-bear img { transform: none !important; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion:reduce) {
+  /* Separate the otherwise overlapping front and rear halves of the orbit. */
+  .bd-horizon__art .bd-orbit-slot {
+    --dx: min(22vw,380px); --dy: calc(var(--stage) * .21);
+    transform: translate(var(--dx),var(--dy)) !important;
+    z-index: 10 !important;
+  }
+  .bd-horizon__art .bd-orbit-slot:nth-child(1) { --dx: min(39vw,660px); --dy: 0; }
+  .bd-horizon__art .bd-orbit-slot:nth-child(3) { --dx: max(-22vw,-380px); }
+  .bd-horizon__art .bd-orbit-slot:nth-child(4) { --dx: max(-39vw,-660px); --dy: 0; }
+  .bd-horizon__art .bd-orbit-slot:nth-child(5) { --dx: max(-22vw,-380px); --dy: calc(var(--stage) * -.21); }
+  .bd-horizon__art .bd-orbit-slot:nth-child(6) { --dy: calc(var(--stage) * -.21); }
+  .bd-horizon__art .street-orbit-card { height: calc(var(--stage) * .37); }
+  .bd-horizon__art .electric-card-top { padding: 5px; }
+  .bd-horizon__art .electric-card-top h3 { font-size: clamp(13px,1.1vw,18px); }
+  .bd-horizon__art .electric-card-top > div { margin-bottom: 4px; }
+}
+@media (forced-colors: active) {
+  .bd-horizon h1 em { -webkit-text-fill-color: currentColor; }
+  .bd-horizon__map { border:1px solid ButtonText; }
+}
+
+/* Living orbit. Only transforms and opacity animate. Layering and the touch
+   surface of the map stay separate from these noninteractive, local elements. */
+.bd-horizon__light {
+  pointer-events: none; position: absolute; width: min(115vw, calc(1.7 * var(--stage))); height: 100%;
+  background: radial-gradient(ellipse 49% 50%, #ffd77724, #a053ff54 57%, transparent 94%);
+  animation: bd-lumen 5.6s ease-in-out infinite alternate;
+}
+.bd-horizon__art { z-index: 1; }
+.bd-orbit-plane {
+  --period: 11s;
+  --trail: #d398ff;
+  --core: #7939fa;
+  position: absolute; width: min(93vw, calc(var(--stage) * 1.31)); aspect-ratio: 1;
+  pointer-events: none; border-radius: 50%;
+  transform: rotate(-21deg) scaleY(.42);
+}
+.bd-orbit-plane--rear {
+  --period: 15s;
+  --trail: #ffd982;
+  --core: #f58b1e;
+  transform: rotate(25deg) scaleY(.59);
+}
+.bd-orbit-plane--front {
+  z-index: 2;
+  /* The upper semicircle passes behind the head; the near arc skims the rim. */
+  clip-path: inset(50% -10% -20%);
+  top: 58%;
+  transform: translateY(-50%) rotate(-17deg) scaleY(.44);
+}
+.bd-orbit-plane > span {
+  position: absolute; inset: 0; border-radius: 50%;
+  animation: bd-orbital-turn var(--period) linear infinite;
+}
+.bd-orbit-plane > span::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 90deg, #fff6, transparent 13%, transparent 64%, var(--core) 87%, var(--trail) 97%, #fff);
+  mask-image: radial-gradient(closest-side,transparent calc(100% - 4px),black calc(100% - 2px), #000 99%,transparent);
+}
+.bd-orbit-plane i {
+  position: absolute; top: calc(50% - 5px); right: -4px; width: 10px; height: 10px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 0 4px 2px var(--trail),0 0 14px 6px var(--core),0 0 28px 10px var(--core);
+  animation: bd-orbital-turn var(--period) linear infinite reverse;
+}
+.bd-orbit-plane i::before {
+  content: ""; position: absolute; inset: -4px 0; background: white; border-radius: inherit;
+  box-shadow: 0 0 5px 2px var(--trail);
+}
+.bd-orbit-plane--front > span, .bd-orbit-plane--front i { animation-delay: -1.1s; }
+.bd-orbit-plane--rear > span, .bd-orbit-plane--rear i { animation-delay: -6s; }
+.bd-horizon .bd-orbit-bear img { animation: bd-bear-hover 6s infinite ease-in-out; }
+.bd-horizon__art .bd-orbit-layer { z-index: 80; }
+.bd-horizon__art .bd-orbit-slot:focus-within { z-index: 170 !important; }
+.bd-orbit-pause {
+  position: absolute; bottom: 4px; right: 0; z-index: 3;
+  width: 44px; height: 44px; border: 1px solid #ffffff30; border-radius: 50%;
+  background: #0d0b1acf; color: #f4ecff; display: grid; place-items: center; touch-action: manipulation;
+}
+.bd-orbit-pause:hover { color: #ffde87; border-color: #ffd67a9c; }
+.bd-orbit-pause:focus-visible { outline: 3px solid #89f6fe; outline-offset: 2px; }
+.bd-horizon[data-moving="false"] .bd-horizon__stage *,
+.bd-horizon[data-moving="false"] .bd-horizon__stage *::after,
+.bd-horizon[data-moving="false"] .bd-horizon__stage *::before,
+.bd-horizon[data-paused="true"] + div .conveyor-track { animation-play-state: paused !important; }
+@media(min-width:768px) { .bd-orbit-pause { right: 24px; bottom: 0; } }
+@media(min-width:1024px) {
+  .bd-orbit-plane--front { top: 59%; }
+  .bd-orbit-pause { right: 10px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .bd-horizon__light, .bd-orbit-plane, .bd-orbit-pause { display: none; animation: none; }
+  .bd-horizon .bd-orbit-bear img { animation: none; }
+}
+@keyframes bd-lumen { from { opacity: .35; transform: scale(.92); } to { opacity: .95; transform: scale(1.03); } }
+@keyframes bd-orbital-turn { to { transform: rotate(360deg); } }
+@keyframes bd-bear-hover { 50% { transform: translateY(-9px); } }

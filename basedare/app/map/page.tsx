@@ -1,3 +1,4 @@
+import './map-horizon.css';
 import RealWorldMapClient from './RealWorldMapClient';
 import MapRouteChromeGuard from './MapRouteChromeGuard';
 import type { Metadata } from 'next';
@@ -55,7 +56,7 @@ export default async function MapPage({ searchParams }: { searchParams: MapSearc
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#02030a] font-display">
+    <div className="bd-atlas-map relative min-h-screen overflow-hidden bg-[#02030a] font-display">
       <MapRouteChromeGuard />
       <RealWorldMapClient approximateArea={approximateArea} />
       {/* The Board is the list view of this map area. Preserve exact-pin context. */}
