@@ -79,3 +79,11 @@ test('only exact settlement source paths select payout and refund safety regress
   assert.deepEqual(plan.uncovered, [...unmapped].sort());
   assert.deepEqual(plan.scripts, []);
 });
+test('the buyer revenue DB integration test selects its registered disposable regression', () => {
+  const plan = planChangedChecks(['scripts/revenue-readiness-db.ts'], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['business']);
+  assert.ok(plan.scripts.includes('test:revenue:db'));
+  const unmatched = planChangedChecks(['scripts/revenue-readiness-db-extra.ts'], suites);
+  assert.equal(unmatched.passed, false);
+});
