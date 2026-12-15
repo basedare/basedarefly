@@ -19,16 +19,17 @@ export type AtlasNearbyRow = {
 
 type AtlasFreeIdea = { title: string; minutes: number; href: string };
 
-export function AtlasMapHeader({ showingList, setShowingList, mapButtonRef }: {
+export function AtlasMapHeader({ showingList, setShowingList, mapButtonRef, standalone = false }: {
   showingList: boolean;
   setShowingList: (value: boolean) => void;
   mapButtonRef?: Ref<HTMLButtonElement>;
+  standalone?: boolean;
 }) {
   return (
     <div className="atlas-map-header">
-      <Link className="atlas-wordmark" href="/" aria-label="BaseDare home">
+      {standalone ? <Link className="atlas-wordmark" href="/" aria-label="BaseDare home">
         <Image src="/assets/basedare-wordmark-liquid-v2.webp" alt="" width={174} height={44} unoptimized />
-      </Link>
+      </Link> : null}
       <div className="atlas-map-switch" role="group" aria-label="Discovery view">
         <button type="button" ref={mapButtonRef} aria-pressed={!showingList} onClick={() => setShowingList(false)}>
           <MapIcon size={17} aria-hidden="true" /> Map
@@ -38,6 +39,18 @@ export function AtlasMapHeader({ showingList, setShowingList, mapButtonRef }: {
         </button>
       </div>
     </div>
+  );
+}
+
+export function AtlasMapUnavailable({ onReload }: { onReload: () => void }) {
+  return (
+    <aside className="atlas-map-unavailable" aria-label="Map availability">
+      <div role="status">
+        <p className="atlas-map-unavailable-title">3D map unavailable</p>
+        <p>This browser couldn’t start the map. List and Free Ideas still work.</p>
+      </div>
+      <button type="button" onClick={onReload}>Reload map</button>
+    </aside>
   );
 }
 
@@ -51,7 +64,7 @@ export function AtlasNearbyList({ areaLabel, rows, idea, status, onClose, footer
   areaLabel: string;
   rows: AtlasNearbyRow[];
   idea?: AtlasFreeIdea;
-  status: 'loading' | 'ready' | 'error';
+  status: 'loading' | 'ready' | 'error' | 'offline';
   onClose: () => void;
   footer?: ReactNode;
 }) {
@@ -103,7 +116,7 @@ export function AtlasNearbyList({ areaLabel, rows, idea, status, onClose, footer
           value={query} onChange={event => { setQuery(event.target.value); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} />
       </label>
       <p className="atlas-list-count" aria-live="polite">
-        {status === 'error' ? 'Places couldn’t be refreshed.' : status === 'loading' && matching.length === 0 ? 'Checking nearby places…' : `${matching.length} ${matching.length === 1 ? 'place' : 'places'}`}
+        {status === 'offline' && rows.length === 0 ? 'Place data isn’t available for this area.' : status === 'error' ? 'Places couldn’t be refreshed.' : status === 'loading' && matching.length === 0 ? 'Checking nearby places…' : `${matching.length} ${matching.length === 1 ? 'place' : 'places'}`}
         {showIdea ? ' · 1 free idea' : ''}
       </p>
       <div ref={scrollRef} className="atlas-list-scroll">
@@ -112,7 +125,7 @@ export function AtlasNearbyList({ areaLabel, rows, idea, status, onClose, footer
           {ideaRow}
           {(matching[0]?.selected ? matching.slice(1) : matching).map(rowFor)}
         </ul>
-        {!ideaRow && matching.length === 0 && status === 'ready' ? <p className="atlas-list-empty">{q ? 'No matches. Try a shorter search.' : 'No places match this map view yet.'}</p> : null}
+        {!ideaRow && matching.length === 0 && (status === 'ready' || (status === 'offline' && rows.length > 0)) ? <p className="atlas-list-empty">{q ? 'No matches. Try a shorter search.' : 'No places match this map view yet.'}</p> : null}
       </div>
       {footer ? <div className="atlas-list-footer">{footer}</div> : null}
     </aside>
@@ -126,7 +139,7 @@ export function AtlasPlaceSummary({ title, kind, description, address, detailsHr
   address?: string | null;
   detailsHref?: string | null;
   onClose: () => void;
-  onZoom: () => void;
+  onZoom?: () => void;
   onDetails: () => void;
   dragHandle?: ReactNode;
   challengePreview?: ReactNode;
@@ -142,7 +155,7 @@ export function AtlasPlaceSummary({ title, kind, description, address, detailsHr
       {description || address ? <p className="atlas-place-description">{description || address}</p> : null}
       {challengePreview}
       <div className="atlas-place-actions">
-        <button type="button" onClick={onZoom}><Focus size={18} aria-hidden="true" />Zoom here</button>
+        {onZoom ? <button type="button" onClick={onZoom}><Focus size={18} aria-hidden="true" />Zoom here</button> : null}
         {detailsHref ? <Link href={detailsHref} prefetch={false}>Details</Link> : <button type="button" onClick={onDetails}>Details</button>}
       </div>
     </section>

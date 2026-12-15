@@ -129,6 +129,16 @@ test('Atlas deadline controls select Dare safety plus discovery; the guest picke
   }
 });
 
+test('the exact place proof composer uses discovery and safety without covering neighboring components', () => {
+  const file = 'components/place-tags/TagPlaceButton.tsx';
+  const plan = planChangedChecks([file], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['discovery', 'safety']);
+  assert.ok(plan.scripts.includes('test:discovery'));
+  assert.ok(plan.scripts.includes('safety:static'));
+  assert.equal(planChangedChecks(['components/place-tags/TagPlaceButtonExtra.tsx'], suites).passed, false);
+});
+
 test('only the existing promotion enquiry form selects the exact new buyer coverage', () => {
   const plan = planChangedChecks(['app/activations/ActivationIntakeForm.tsx'], suites);
   assert.deepEqual(plan.suites, ['business', 'buyer']);
