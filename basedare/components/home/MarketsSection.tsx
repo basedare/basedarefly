@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { ArrowRight, MapPin } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import MarketSkyline from './MarketSkyline';
 import { getMarketActions, MARKETS } from '@/lib/markets';
 
 /**
@@ -32,10 +33,10 @@ export default function MarketsSection() {
               } shadow-[0_22px_46px_rgba(0,0,0,0.34)]`}
             >
               {/* Gradient cover (image-led, no stock photo) */}
-              <div className="relative h-36 overflow-hidden">
+              <div className="opal-scene relative h-36 overflow-hidden">
                 <div aria-hidden="true" className={`absolute inset-0 bg-gradient-to-br opacity-30 ${market.gradient}`} />
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.06)_1px,transparent_0)] [background-size:22px_22px]" />
-                <MapPin className={`absolute -bottom-4 -right-3 h-28 w-28 opacity-15 ${market.accent}`} />
+                <MarketSkyline slug={market.slug} />
                 <span
                   className={`absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] ${
                     market.live
