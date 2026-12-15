@@ -26,7 +26,8 @@ nav[data-home-blend] > [data-nav-shade] {
 }
 
 /* The mini radar is schematic. Never project a frozen street map under live points.
-   Preserve the original disc coordinates, hit testing, selected-dare sheet and links. */
+   Preserve point coordinates and hit testing. Scope both shell classes so the
+   floating and compact variants win over the generated styled-jsx selectors. */
 .home-street .home-grid-radar-shell,
 button[aria-controls="dare-reward-summary"] {
   --opal-bezel: conic-gradient(from 211deg,#24263c,#78778e 11%,#221e3b 18%,#5c5975 23%,#efdeca 29%,#7c728c 33%,#33324e 41%,#161628 49%,#504762 53%,#dfc9a8 62%,#71687b 67%,#2d2e47 73%,#242137 80%,#5d6275 88%,#dbc6a2 92%,#24263c);
@@ -34,7 +35,7 @@ button[aria-controls="dare-reward-summary"] {
     repeating-conic-gradient(from -.25deg,#d2d7f8ab 0 .55deg,transparent .55deg 6deg);
   --opal-rim: 0 0 0 2px #080919,0 0 0 3px #a9a3ce55,0 13px 26px #0009,0 0 28px #6144f72b;
 }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-disc {
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-disc {
   background: var(--opal-bezel);
   border: 1px solid #454054;
   box-shadow: var(--opal-rim);
@@ -59,8 +60,8 @@ button[aria-controls="dare-reward-summary"] {
 /* A bearing rotates independently of the real point layer. No hit area,
    and no animation unless the viewer has opted into normal motion. */
 @supports (mask-image: radial-gradient(black,transparent)) or (-webkit-mask-image: radial-gradient(black,transparent)) {
-  .home-street .home-grid-radar-shell--floating::after,
-  .home-street .home-grid-radar-shell--compact .home-grid-radar-disc::before {
+  main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating::after,
+  main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-disc::before {
     content: "";
     position: absolute;
     pointer-events: none;
@@ -74,31 +75,31 @@ button[aria-controls="dare-reward-summary"] {
     -webkit-mask-image: radial-gradient(closest-side,transparent calc(100% - 2px),black calc(100% - 1.5px),black calc(100% - .5px),transparent);
     mask-image: radial-gradient(closest-side,transparent calc(100% - 2px),black calc(100% - 1.5px),black calc(100% - .5px),transparent);
   }
-  .home-street .home-grid-radar-shell--compact .home-grid-radar-disc::before {
+  main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-disc::before {
     inset: 0;
     box-shadow: none;
   }
   /* One sweep on intent, then settle. On touch, a short tap gives the
      compact rim an immediate glint without keeping a sticky hover state. */
   @media (prefers-reduced-motion: no-preference) {
-    .home-street .home-grid-radar-shell--floating::after,
-    .home-street .home-grid-radar-shell--compact .home-grid-radar-disc::before {
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating::after,
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-disc::before {
       transform: rotate(-24deg);
       transition: transform .78s cubic-bezier(.2,.7,.3,1);
     }
-    .home-street .home-grid-radar-shell--floating:focus-within::after,
-    .home-street .home-grid-radar-shell--compact:focus-within .home-grid-radar-disc::before {
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating:focus-within::after,
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact:focus-within .home-grid-radar-disc::before {
       transform: rotate(66deg);
       transition-duration: 1.8s;
     }
-    .home-street .home-grid-radar-shell--compact:active .home-grid-radar-disc::before {
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact:active .home-grid-radar-disc::before {
       transform: rotate(10deg);
       transition-duration: .23s;
     }
   }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .home-street .home-grid-radar-shell--floating:hover::after,
-    .home-street .home-grid-radar-shell--compact:hover .home-grid-radar-disc::before {
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating:hover::after,
+    main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact:hover .home-grid-radar-disc::before {
       transform: rotate(66deg);
       transition-duration: 1.8s;
     }
@@ -114,7 +115,7 @@ button[aria-controls="dare-reward-summary"] {
   width: 41%;
   background: linear-gradient(90deg,transparent,#a4eaffb5);
 }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-disc > span:last-child {
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-disc > span:last-child {
   font-size: .69rem;
   color: #fff9e8;
   letter-spacing: .065em;
@@ -122,13 +123,13 @@ button[aria-controls="dare-reward-summary"] {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-point {
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-point {
   width: 30px;
   height: 30px;
 }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-point .home-grid-radar-point-core { inset: 9px; }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-point .home-grid-radar-point-pulse { inset: 5px; }
-.home-street .home-grid-radar-shell--floating :is(.home-grid-radar-map-button,.home-grid-radar-locate-button) {
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-point .home-grid-radar-point-core { inset: 9px; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-point .home-grid-radar-point-pulse { inset: 5px; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating :is(.home-grid-radar-map-button,.home-grid-radar-locate-button) {
   top: 4px;
   width: 44px;
   height: 44px;
@@ -138,16 +139,16 @@ button[aria-controls="dare-reward-summary"] {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-map-button { right: 1px; color: #b9fbff; }
-.home-street .home-grid-radar-shell--floating .home-grid-radar-locate-button { left: 1px; color: #ffe69a; }
-.home-street .home-grid-radar-shell--compact {
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-map-button { right: 1px; color: #b9fbff; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--floating .home-grid-radar-locate-button { left: 1px; color: #ffe69a; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact {
   background: linear-gradient(155deg,#262944e8,#0b0e20f0);
   grid-template-columns: 86px minmax(0,1fr);
   text-align: left;
 }
-.home-street .home-grid-radar-shell--compact .home-grid-radar-copy { overflow-wrap: anywhere; }
-.home-street .home-grid-radar-shell--compact .home-grid-radar-action { min-height: 44px; }
-.home-street .home-grid-radar-shell--compact .home-grid-radar-map-button { right: auto; left: 4px; top: 4px; width: 44px; height: 44px; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-copy { overflow-wrap: anywhere; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-action { min-height: 44px; }
+main.home-street .home-grid-radar-shell.home-grid-radar-shell--compact .home-grid-radar-map-button { right: auto; left: 4px; top: 4px; width: 44px; height: 44px; }
 .home-street .home-grid-radar-disc > button:first-of-type:focus-visible { outline-offset: -16px; }
 
 /* The deferred, desktop-only dial keeps its data, unavailable and stale states.
