@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { checkRateLimit, createRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
 import { calculateDistance, isValidCoordinates } from '@/lib/geo';
 import { resolveRadiusKm } from '@/lib/proof-proximity-policy';
+import { mapCompassArea } from '@/lib/map-compass';
+import { boundedMapCompass } from '@/lib/map-compass-server';
 import { resolveViewerBaretag, getBlockedBaretagIds } from '@/lib/meetups-server';
 import {
   tonightWindow,
@@ -34,6 +36,7 @@ const TonightQuerySchema = z.object({
   radiusKm: z.coerce.number().optional(),
   tz: z.string().max(64).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  compass: z.literal('1').optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -95,6 +98,8 @@ export async function GET(request: NextRequest) {
       tz = venueTz && isValidTimeZone(venueTz.timezone) ? venueTz.timezone : 'UTC';
     }
     const window = tonightWindow(now, tz);
+    const compassArea = validation.data.compass ? mapCompassArea(lat, lng, radiusKm) : null;
+    const compassRead = compassArea ? boundedMapCompass(compassArea, now) : null;
 
     // Optional viewer (session-only, read-only): powers viewer.rsvped and the
     // meetup blocklist. Anonymous viewers simply get identified:false.
@@ -185,7 +190,8 @@ export async function GET(request: NextRequest) {
       })
       .slice(0, limit);
 
-    return NextResponse.json({
+    const compass = await compassRead;
+    const response = NextResponse.json({
       success: true,
       data: {
         window: {
@@ -196,8 +202,11 @@ export async function GET(request: NextRequest) {
         center: { lat: roundCoord3(lat), lng: roundCoord3(lng), radiusKm },
         totals: computeTotals(deduped),
         activities: deduped,
+        ...(validation.data.compass ? { compass } : {}),
       },
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
+    if (compass) response.headers.set('X-BaseDare-Compass-Source', 'database');
+    return response;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[TONIGHT] aggregation failed:', message);

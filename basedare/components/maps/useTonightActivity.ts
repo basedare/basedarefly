@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { mapCompassArea, sampleMapCompass, type MapCompassSample, type MapCompassSnapshot } from '@/lib/map-compass';
 
 export type TonightActivity = {
   id: string;
@@ -42,6 +43,7 @@ export type TonightSnapshot = {
     going: number;
   };
   activities: TonightActivity[];
+  compass?: MapCompassSnapshot | null;
 };
 
 type TonightResponse = {
@@ -73,6 +75,7 @@ export function useTonightActivity(
   const [snapshot, setSnapshot] = useState<TonightSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [compass, setCompass] = useState<{ key: string; sample: MapCompassSample | null } | null>(null);
 
   const centerKey = useMemo(() => {
     if (!center) return null;
@@ -85,13 +88,14 @@ export function useTonightActivity(
   }, [centerKey]);
 
   useEffect(() => {
-    if (!enabled || !requestCenter) {
+    if (!enabled || !requestCenter || !centerKey) {
       setLoading(false);
       setError(null);
       return;
     }
 
     setSnapshot(null);
+    setCompass(null);
     setError(null);
     let cancelled = false;
     let controller: AbortController | null = null;
@@ -114,6 +118,8 @@ export function useTonightActivity(
         limit: '12',
       });
 
+      if (mapCompassArea(requestCenter.latitude, requestCenter.longitude, radiusKm)) query.set('compass', '1');
+      const sentAt = performance.now();
       try {
         const response = await fetch(`/api/tonight?${query.toString()}`, {
           cache: 'no-store',
@@ -125,12 +131,14 @@ export function useTonightActivity(
           throw new Error(payload.error || 'Tonight is unavailable right now.');
         }
 
-        if (!cancelled) {
+        if (!cancelled && controller === requestController && !requestController.signal.aborted) {
           setSnapshot(payload.data);
+          setCompass({ key: centerKey, sample: sampleMapCompass(payload.data.compass, response.headers, sentAt, performance.now()) });
           setError(null);
         }
       } catch (loadError) {
-        if (cancelled || (requestController.signal.aborted && !timedOut)) return;
+        if (cancelled || controller !== requestController || (requestController.signal.aborted && !timedOut)) return;
+        setCompass(null);
         setError(
           timedOut
             ? 'Live activity is taking too long to refresh.'
@@ -140,20 +148,29 @@ export function useTonightActivity(
         );
       } finally {
         window.clearTimeout(timeoutId);
-        if (!cancelled) setLoading(false);
+        if (!cancelled && controller === requestController) setLoading(false);
       }
     };
 
     const debounceId = window.setTimeout(() => void load(), TONIGHT_FETCH_DEBOUNCE_MS);
-    const refreshId = window.setInterval(() => void load(), TONIGHT_REFRESH_MS);
+    const refreshId = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, TONIGHT_REFRESH_MS);
+    const refocus = () => {
+      setCompass(null);
+      if (document.visibilityState === 'visible') void load();
+      else controller?.abort();
+    };
+    document.addEventListener('visibilitychange', refocus);
+    window.addEventListener('pageshow', refocus);
 
     return () => {
       cancelled = true;
       window.clearTimeout(debounceId);
       window.clearInterval(refreshId);
+      document.removeEventListener('visibilitychange', refocus);
+      window.removeEventListener('pageshow', refocus);
       controller?.abort();
     };
-  }, [enabled, radiusKm, requestCenter]);
+  }, [centerKey, enabled, radiusKm, requestCenter]);
 
-  return { snapshot, loading, error };
+  return { snapshot, loading, error, compassSample: enabled && compass?.key === centerKey ? compass.sample : null };
 }

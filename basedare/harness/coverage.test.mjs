@@ -140,3 +140,15 @@ test('Passport fixture and runner select the mandatory real disposable Passport 
   const unrelated = 'scripts/passport-db-integration-extra.ts';
   assert.deepEqual(planChangedChecks([unrelated], suites).uncovered, [unrelated]);
 });
+
+test('Map Compass selects discovery and safety for the exact optional public read', () => {
+  for (const file of ['app/api/tonight/route.ts', 'lib/map-compass.ts', 'lib/map-compass-server.ts']) {
+    const plan = planChangedChecks([file], suites);
+    assert.deepEqual(plan.suites, ['discovery', 'safety'], file);
+    assert.deepEqual(plan.uncovered, [], file);
+  }
+  for (const file of ['components/maps/MapCompass.tsx', 'components/maps/map-compass.module.css']) {
+    assert.deepEqual(planChangedChecks([file], suites).suites, ['discovery'], file);
+  }
+  assert.deepEqual(planChangedChecks(['lib/map-compass-private.ts'], suites).uncovered, ['lib/map-compass-private.ts']);
+});
