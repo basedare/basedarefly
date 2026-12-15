@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 // Reviewed mappings select registered suites, never commands supplied by observations.
 const rules = [
+  [/^app\/activations\/ActivationIntakeForm\.tsx$/, ['buyer', 'business']],
   [/^(?:app\/api\/discovery\/route\.ts|lib\/(?:chaos-quests|home-activities)\.ts)$/, ['discovery']],
   [/^app\/venues\/\[slug\]\/(?:page\.tsx|venue-atlas(?:\.module\.css|\.ts))$/, ['discovery', 'social', 'business']],
   [/^(?:app\/home-horizon\.css|components\/PeeBearOrb\.tsx)$/, ['discovery']],

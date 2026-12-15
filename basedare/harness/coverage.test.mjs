@@ -119,3 +119,13 @@ test('Atlas deadline controls select Dare safety plus discovery; the guest picke
     assert.deepEqual(planChangedChecks([root + file], suites).suites, ['discovery'], file);
   }
 });
+
+test('only the existing promotion enquiry form selects the exact new buyer coverage', () => {
+  const plan = planChangedChecks(['app/activations/ActivationIntakeForm.tsx'], suites);
+  assert.deepEqual(plan.suites, ['business', 'buyer']);
+  assert.ok(plan.scripts.includes('test:revenue-focus'));
+  assert.ok(plan.scripts.includes('test:revenue:db'));
+  assert.equal(plan.passed, true);
+  const extraPath = 'app/activations/ActivationIntakeFormExtra.tsx';
+  assert.deepEqual(planChangedChecks([extraPath], suites).uncovered, [extraPath]);
+});
