@@ -8,7 +8,6 @@ import {
   createWalletClient,
   formatEther,
   http,
-  isAddress,
   parseEther,
   type Address,
 } from 'viem';
@@ -17,7 +16,7 @@ import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
 import { getBaseChain, getBaseRpcUrl } from '@/lib/base-chain';
 import { waitForSuccessfulReceipt } from '@/lib/bounty-chain';
 import { prisma } from '@/lib/prisma';
-import { isBountySimulationMode } from '@/lib/bounty-mode';
+import { confirmLivePayout, needsLivePayout, requireActiveReward, requireFunding, requireSettlementConfig } from '@/lib/settlement-evidence';
 import { buildCreatorHandleVariants } from '@/lib/creator-stats';
 import { recordDareFounderEventSafe } from '@/lib/founder-events';
 import { isPlaceTagTableMissingError } from '@/lib/place-tags';
@@ -34,8 +33,6 @@ import { formatAcceptedOutcomeReceipt } from '@/lib/outcome-contracts';
 const activeChain = getBaseChain();
 const rpcUrl = getBaseRpcUrl();
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
-const FORCE_SIMULATION = isBountySimulationMode();
-const isContractDeployed = isAddress(BOUNTY_CONTRACT_ADDRESS);
 
 export const STREAMER_FEE_PERCENT = 96;
 export const HOUSE_FEE_PERCENT = 4;
@@ -216,7 +213,7 @@ async function enforceRefereeBalanceCap(
       type: 'CONTRACT_ERROR',
       error: `Referee hot wallet balance ${balanceEth} ETH exceeds ${REFEREE_MAX_BALANCE_ETH} ETH cap`,
       context: `${context} paused. Wallet: ${refereeAddress}`,
-    }).catch((err) => console.error('[TELEGRAM] Referee balance alert failed:', err));
+    }).catch(() => console.error('[TELEGRAM] Referee balance alert failed'));
   }
 
   return { allowed: false, balanceEth };
@@ -242,7 +239,7 @@ function inferProofType(url: string | null): string {
 }
 
 function calculatePayouts(dare: Dare) {
-  const totalBounty = dare.bounty;
+  const totalBounty = needsLivePayout(dare) ? dare.bounty : 0;
   const streamer = (totalBounty * STREAMER_FEE_PERCENT) / 100;
   const house = (totalBounty * HOUSE_FEE_PERCENT) / 100;
   const referrer = dare.referrerAddress ? (totalBounty * REFERRER_FEE_PERCENT) / 100 : 0;
@@ -525,6 +522,18 @@ export async function finalizeVerifiedDare(
     throw new Error('Dare not found');
   }
 
+  const live = needsLivePayout(existingDare);
+  if (live && existingDare.status !== 'VERIFIED') {
+    if (existingDare.status !== 'PENDING_PAYOUT') throw new Error('Payout has not been claimed');
+    await confirmLivePayout(existingDare, input.verifyTxHash, BOUNTY_CONTRACT_ADDRESS);
+  }
+  const notificationTitle = live ? 'Dare Verified & Paid!' : 'Dare Verified';
+  const verificationMessage = live
+    ? input.notificationMessage ?? null
+    : existingDare.isSimulated
+      ? 'Simulation complete. No USDC was transferred.'
+      : 'Your community submission was approved. No payment was required.';
+
   const verifiedAt = input.verifiedAt ?? existingDare.verifiedAt ?? new Date();
   const proofMedia = input.proofMedia ?? existingDare.proof_media ?? existingDare.videoUrl ?? null;
   const proofHash = input.proofHash ?? existingDare.proofHash ?? null;
@@ -573,7 +582,15 @@ export async function finalizeVerifiedDare(
     const claim = await tx.dare.updateMany({
       where: {
         id: existingDare.id,
-        status: { in: ['PENDING', 'PENDING_REVIEW', 'PENDING_PAYOUT', 'FAILED'] },
+        isSimulated: existingDare.isSimulated,
+        bounty: existingDare.bounty,
+        tag: existingDare.tag,
+        txHash: existingDare.txHash,
+        onChainDareId: existingDare.onChainDareId,
+        claimedBy: existingDare.claimedBy,
+        targetWalletAddress: existingDare.targetWalletAddress,
+        stakerAddress: existingDare.stakerAddress,
+        status: { in: live ? ['PENDING_PAYOUT'] : ['PENDING', 'PENDING_REVIEW', 'PENDING_PAYOUT', 'FAILED'] },
       },
       data: updateData,
     });
@@ -604,9 +621,9 @@ export async function finalizeVerifiedDare(
         data: {
           wallet: (nextDare.claimedBy || nextDare.targetWalletAddress)!.toLowerCase(),
           type: 'DARE_VERIFIED',
-          title: 'Dare Verified & Paid!',
+          title: notificationTitle,
           message:
-            input.notificationMessage ??
+            verificationMessage ??
             `Your proof for "${nextDare.title}" was approved. ${payout.streamer.toFixed(2)} USDC has been sent to your wallet.`,
           link: missionReturnPath(nextDare),
         },
@@ -620,11 +637,8 @@ export async function finalizeVerifiedDare(
   // Resumable attribution hook: the verified Dare row remains authoritative.
   // This runs for the CAS winner and idempotent losers, so a retry repairs a
   // prior attribution-storage outage without blocking or duplicating payout.
-  await finalizeAttributionForVerifiedDare(updatedDare, verifiedAt).catch((attributionError) => {
-    console.error(
-      '[ATTRIBUTION] Verified completion write failed:',
-      attributionError instanceof Error ? attributionError.message : attributionError
-    );
+  await finalizeAttributionForVerifiedDare(updatedDare, verifiedAt).catch(() => {
+    console.error('[ATTRIBUTION] Verified completion write failed');
     return null;
   });
 
@@ -663,14 +677,13 @@ export async function finalizeVerifiedDare(
       actorLabel,
       receiptType: 'proof-verified',
       sourceId: updatedDare.id,
-      body: acceptedOutcome
+      body: !live ? verificationMessage! : acceptedOutcome
         ? `${actorLabel} cleared "${updatedDare.title}" for ${payout.streamer.toFixed(2)} USDC. ${acceptedOutcome}`
         : `${actorLabel} cleared "${updatedDare.title}" for ${payout.streamer.toFixed(2)} USDC.`,
       href: `/dare/${updatedDare.shortId || updatedDare.id}`,
       tone: 'gold',
-    }).catch((receiptError) => {
-      const receiptMessage = receiptError instanceof Error ? receiptError.message : 'Unknown receipt error';
-      console.error('[DARE_APPROVAL] Venue room receipt failed:', receiptMessage);
+    }).catch(() => {
+      console.error('[DARE_APPROVAL] Venue room receipt failed');
       return null;
     });
   }
@@ -683,11 +696,11 @@ export async function finalizeVerifiedDare(
     result: 'VERIFIED',
     confidence:
       input.verifyConfidence != null ? Math.round(input.verifyConfidence * 100) : undefined,
-    payout: payout.streamer,
+    payout: live ? payout.streamer : 0,
     txHash: input.verifyTxHash ?? null,
-  }).catch((err) => console.error('[TELEGRAM] Verification alert failed:', err));
+  }).catch(() => console.error('[TELEGRAM] Verification alert failed'));
 
-  if (input.verifyTxHash) {
+  if (live && input.verifyTxHash) {
     alertPayout({
       dareId: updatedDare.id,
       shortId: updatedDare.shortId || updatedDare.id,
@@ -697,21 +710,20 @@ export async function finalizeVerifiedDare(
       platformFee: payout.house,
       referrerPayout: payout.referrer > 0 ? payout.referrer : undefined,
       txHash: input.verifyTxHash,
-    }).catch((err) => console.error('[TELEGRAM] Payout alert failed:', err));
+    }).catch(() => console.error('[TELEGRAM] Payout alert failed'));
   }
 
   if (updatedDare.claimedBy || updatedDare.targetWalletAddress) {
     await sendWalletPush({
       wallet: (updatedDare.claimedBy || updatedDare.targetWalletAddress)!,
       topic: 'wallet',
-      title: 'Dare Verified & Paid!',
+      title: notificationTitle,
       body:
-        input.notificationMessage ??
+        verificationMessage ??
         `Your proof for "${updatedDare.title}" was approved. ${payout.streamer.toFixed(2)} USDC has been sent to your wallet.`,
       url: missionReturnPath(updatedDare),
-    }).catch((err) => {
-      const message = err instanceof Error ? err.message : 'Unknown push send error';
-      console.error('[WEB_PUSH] Verified dare push failed:', message);
+    }).catch(() => {
+      console.error('[WEB_PUSH] Verified dare push failed');
     });
   }
 
@@ -762,9 +774,7 @@ export async function approveDareWithPayout(
   if (submissionProblem) throw new Error(submissionProblem);
 
   const payout = calculatePayouts(dare);
-  const needsOnChainPayout = isContractDeployed && !dare.isSimulated && !FORCE_SIMULATION;
-
-  if (needsOnChainPayout) {
+  if (needsLivePayout(dare)) {
     // Claim PENDING_PAYOUT before any chain work. This is the same CAS/lease rail
     // used by proof auto-settlement, so two admin/appeal approvals cannot both
     // broadcast and a late failure cannot downgrade a winner's VERIFIED row.
@@ -808,27 +818,20 @@ export async function approveDareWithPayout(
       };
     }
 
-    const { publicClient, walletClient, account } = getRefereeClient();
-    const balanceCheck = await enforceRefereeBalanceCap(
-      publicClient,
-      account.address,
-      `${input.sourceContext}:${dare.id}`
-    );
-
-    if (!balanceCheck.allowed) {
-      return {
-        status: 'PENDING_PAYOUT',
-        dare: queuedDare,
-        pendingReason: `Referee balance cap exceeded (${balanceCheck.balanceEth} ETH). Payout has been queued for retry.`,
-        payout: {
-          streamer: payout.streamer,
-          house: payout.house,
-          referrer: payout.referrer,
-        },
-      };
-    }
-
     try {
+      const config = await requireSettlementConfig(BOUNTY_CONTRACT_ADDRESS, activeChain.id);
+      const { publicClient, walletClient, account } = getRefereeClient();
+      const balanceCheck = await enforceRefereeBalanceCap(publicClient, account.address, `${input.sourceContext}:${dare.id}`);
+      if (!balanceCheck.allowed || account.address.toLowerCase() !== config.referee.toLowerCase()) {
+        throw new Error('Payout signer unavailable');
+      }
+      await requireFunding(publicClient, queuedDare, config);
+      const id = BigInt(dare.onChainDareId);
+      if (queuedDare.onChainDareId !== dare.onChainDareId) throw new Error('Reward mapping changed');
+      const reward = await publicClient.readContract({
+        address: BOUNTY_CONTRACT_ADDRESS, abi: BOUNTY_ABI, functionName: 'bounties', args: [id],
+      });
+      requireActiveReward(queuedDare, reward, 'PAYOUT');
       const hash = await walletClient.writeContract({
         address: BOUNTY_CONTRACT_ADDRESS,
         abi: BOUNTY_ABI,
@@ -853,13 +856,12 @@ export async function approveDareWithPayout(
         txHash: hash,
         payout: finalized.payout,
       };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Contract call failed';
-      console.error(`[DARE_APPROVAL] On-chain payout failed for ${dare.id}: ${message}`);
+    } catch {
+      console.error(`[DARE_APPROVAL] Live settlement not confirmed for ${dare.id}`);
       return {
         status: 'PENDING_PAYOUT',
         dare: await prisma.dare.findUniqueOrThrow({ where: { id: dare.id } }),
-        pendingReason: 'Proof approved but on-chain payout failed. It has been queued for retry.',
+        pendingReason: 'Proof approved. Payment is not confirmed and is queued for reconciliation.',
         payout: {
           streamer: payout.streamer,
           house: payout.house,

@@ -1,6 +1,6 @@
 import { hasContentRightsAcceptance, contentSubmissionProblem } from '@/lib/content-rights-server';
 import { NextRequest, NextResponse } from 'next/server';
-import { createPublicClient, createWalletClient, formatEther, http, isAddress, parseEther, type Address } from 'viem';
+import { createPublicClient, createWalletClient, formatEther, http, parseEther, type Address } from 'viem';
 import { prisma } from '@/lib/prisma';
 import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
 import { verifyCronSecret } from '@/lib/api-auth';
@@ -10,14 +10,13 @@ import { alertError } from '@/lib/telegram';
 import { isDatabaseSchemaError } from '@/lib/database-errors';
 import { finalizeVerifiedDare, syncLinkedCampaignForDareState } from '@/lib/dare-approval';
 import { getRefereeAccount } from '@/lib/referee-wallet';
-import { isBountySimulationMode } from '@/lib/bounty-mode';
+import { needsLivePayout, requireActiveReward, requireFunding, requireSettlementConfig, requireSettlementReceipt } from '@/lib/settlement-evidence';
 
 // Network config
 const activeChain = getBaseChain();
 const rpcUrl = getBaseRpcUrl();
 
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
-const FORCE_SIMULATION = isBountySimulationMode();
 
 // Safety limits
 const MAX_RETRIES_PER_RUN = 5;
@@ -81,7 +80,7 @@ async function enforceRefereeBalanceCap(
       type: 'CONTRACT_ERROR',
       error: `Referee hot wallet balance ${balanceEth} ETH exceeds ${REFEREE_MAX_BALANCE_ETH} ETH cap`,
       context: `${context} paused. Wallet: ${refereeAddress}`,
-    }).catch((err) => console.error('[TELEGRAM] Referee balance alert failed:', err));
+    }).catch(() => console.error('[TELEGRAM] Referee balance alert failed'));
   }
 
   return { allowed: false, balanceEth };
@@ -123,55 +122,12 @@ async function handleRetryPayouts(req: NextRequest) {
 
     console.log(`[CRON] Found ${stuckDares.length} dares in PENDING_PAYOUT`);
 
-    const liveDares = stuckDares.filter((dare) => !FORCE_SIMULATION && !dare.isSimulated);
-    const needsChain = liveDares.length > 0;
-
-    if (needsChain && !isAddress(BOUNTY_CONTRACT_ADDRESS)) {
-      await alertError({
-        type: 'CONTRACT_ERROR',
-        error: 'Bounty contract not configured',
-        context: `retry-payouts cron found ${liveDares.length} live payout item(s) but NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS is invalid`,
-      });
-
-      return NextResponse.json(
-        { success: false, error: 'Bounty contract not configured' },
-        { status: 503 }
-      );
-    }
-
     const results: Array<{
       dareId: string;
-      status: 'paid' | 'failed' | 'skipped' | 'refunded';
+      status: 'paid' | 'failed' | 'skipped' | 'refunded' | 'nonpaying';
       txHash?: string;
       error?: string;
     }> = [];
-
-    const chainClients = needsChain ? getRefereeClient() : null;
-
-    if (chainClients) {
-      const balanceCheck = await enforceRefereeBalanceCap(
-        chainClients.publicClient,
-        chainClients.account.address,
-        'retry-payouts cron'
-      );
-
-      if (!balanceCheck.allowed) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Payouts paused: referee hot wallet balance (${balanceCheck.balanceEth} ETH) exceeds ${REFEREE_MAX_BALANCE_ETH} ETH cap`,
-            code: 'REFEREE_BALANCE_CAP_EXCEEDED',
-            data: {
-              paused: true,
-              processed: 0,
-              balanceEth: balanceCheck.balanceEth,
-              capEth: REFEREE_MAX_BALANCE_ETH,
-            },
-          },
-          { status: 503 }
-        );
-      }
-    }
 
     for (const dare of stuckDares) {
       if (!(await hasContentRightsAcceptance(dare)) || contentSubmissionProblem(dare, true)) {
@@ -186,6 +142,7 @@ async function handleRetryPayouts(req: NextRequest) {
       const lease = await prisma.dare.updateMany({
         where: {
           id: dare.id,
+          updatedAt: dare.updatedAt,
           status: 'PENDING_PAYOUT',
           OR: [
             { payoutLeaseAt: null },
@@ -200,7 +157,7 @@ async function handleRetryPayouts(req: NextRequest) {
         continue;
       }
 
-      if (FORCE_SIMULATION || dare.isSimulated) {
+      if (!needsLivePayout(dare)) {
         // Simulated dares don't need on-chain payout — just mark verified
         await finalizeVerifiedDare({
           dareId: dare.id,
@@ -210,8 +167,7 @@ async function handleRetryPayouts(req: NextRequest) {
           proofHash: dare.proofHash,
           proofMedia: dare.videoUrl,
         });
-        results.push({ dareId: dare.id, status: 'paid' });
-        console.log(`[CRON] Simulated dare ${dare.id} marked VERIFIED`);
+        results.push({ dareId: dare.id, status: 'nonpaying' });
         continue;
       }
 
@@ -222,11 +178,13 @@ async function handleRetryPayouts(req: NextRequest) {
       }
 
       try {
-        if (!chainClients) {
-          throw new Error('Chain clients unavailable for live payout retry');
+        const config = await requireSettlementConfig(BOUNTY_CONTRACT_ADDRESS, activeChain.id);
+        const { publicClient, walletClient, account } = getRefereeClient();
+        const balance = await enforceRefereeBalanceCap(publicClient, account.address, 'retry-payouts cron');
+        if (!balance.allowed || account.address.toLowerCase() !== config.referee.toLowerCase()) {
+          throw new Error('Payout signer unavailable');
         }
-
-        const { publicClient, walletClient } = chainClients;
+        await requireFunding(publicClient, dare, config);
         const onChainDareId = BigInt(dare.onChainDareId);
 
         // Check if bounty still exists on-chain before attempting payout
@@ -237,7 +195,7 @@ async function handleRetryPayouts(req: NextRequest) {
           args: [onChainDareId],
         }) as [bigint, string, string, string, boolean];
 
-        const [amount, , , , isVerified] = bountyData;
+        const [amount] = bountyData;
 
         if (amount === BigInt(0)) {
           const settlement = await findBountySettlementEvent({
@@ -264,11 +222,12 @@ async function handleRetryPayouts(req: NextRequest) {
           }
 
           if (settlement.type === 'REFUND') {
+            await requireSettlementReceipt(publicClient, dare, config, 'REFUND', settlement.txHash);
             console.log(`[CRON] Dare ${dare.id} — refund already happened on-chain, repairing DB state`);
             // CAS: only repair a row still in PENDING_PAYOUT. If a concurrent
             // finalize already moved it to VERIFIED, do NOT clobber it to REFUNDED.
             const refundCas = await prisma.dare.updateMany({
-              where: { id: dare.id, status: 'PENDING_PAYOUT' },
+              where: { id: dare.id, status: 'PENDING_PAYOUT', txHash: dare.txHash, onChainDareId: dare.onChainDareId, isSimulated: false },
               data: { status: 'REFUNDED', appealStatus: 'NONE', appealReason: null },
             });
             if (refundCas.count === 0) {
@@ -294,19 +253,7 @@ async function handleRetryPayouts(req: NextRequest) {
           continue;
         }
 
-        if (isVerified) {
-          console.log(`[CRON] Dare ${dare.id} — already verified on-chain, syncing DB`);
-          await finalizeVerifiedDare({
-            dareId: dare.id,
-            sourceContext: 'CRON_RETRY_PAYOUT',
-            verifiedAt: new Date(),
-            verifyConfidence: dare.verifyConfidence,
-            proofHash: dare.proofHash,
-            proofMedia: dare.videoUrl,
-          });
-          results.push({ dareId: dare.id, status: 'paid' });
-          continue;
-        }
+        requireActiveReward(dare, bountyData, 'PAYOUT');
 
         // Execute the payout
         const hash = await walletClient.writeContract({
@@ -336,10 +283,9 @@ async function handleRetryPayouts(req: NextRequest) {
         console.log(`[CRON] Dare ${dare.id} PAID — tx: ${hash}, block: ${receipt.blockNumber}`);
         results.push({ dareId: dare.id, status: 'paid', txHash: hash });
 
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        console.error(`[CRON] Retry failed for dare ${dare.id}: ${message}`);
-        results.push({ dareId: dare.id, status: 'failed', error: message.slice(0, 200) });
+      } catch {
+        console.error(`[CRON] Live settlement not confirmed for ${dare.id}`);
+        results.push({ dareId: dare.id, status: 'failed', error: 'Live settlement could not be confirmed; review required.' });
       }
     }
 
@@ -367,6 +313,7 @@ async function handleRetryPayouts(req: NextRequest) {
       success: true,
       data: {
         processed: results.length,
+        nonpaying: results.filter(r => r.status === 'nonpaying').length,
         paid,
         failed,
         skipped,
@@ -374,7 +321,7 @@ async function handleRetryPayouts(req: NextRequest) {
       },
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    const message = 'Payout worker failed; review required';
     console.error('[CRON] Retry payouts fatal error:', message);
     await alertError({
       type: isDatabaseSchemaError(error) ? 'DATABASE_SCHEMA_ERROR' : 'CRON_FAILED',
