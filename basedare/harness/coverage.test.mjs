@@ -17,6 +17,17 @@ test('exact home horizon stylesheet and orb changes run discovery regressions', 
   const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
   assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
 });
+test('only the tag claim route and form pick identity usability and safety checks', () => {
+  const files = ['app/claim-tag/page.tsx', 'components/ClaimTagModule.tsx'];
+  for (const file of files) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['discovery', 'safety'], file);
+    assert.ok(plan.scripts.includes('test:community-identity'), file);
+    assert.ok(plan.requiredManualChecks.some(check => check.includes('390px')), file);
+  }
+  assert.deepEqual(planChangedChecks(['app/claim-tag/extra.tsx'], suites).uncovered, ['app/claim-tag/extra.tsx']);
+});
 test('homepage trust copy runs discovery, payment language and public sharing regressions', () => {
   const plan = planChangedChecks(['components/TruthProtocol.tsx'], suites);
   assert.equal(plan.passed, true);
