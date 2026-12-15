@@ -135,6 +135,9 @@ import { buildVenueActivationIntakeHref, buildVenueChallengeCreateHref } from '@
 import ProofReel from '@/components/maps/ProofReel';
 import MapLegend from '@/components/maps/MapLegend';
 import MapFreeAdventures from '@/components/maps/MapFreeAdventures';
+import MapCompass, { useMapCompass } from '@/components/maps/MapCompass';
+import compassStyles from '@/components/maps/map-compass.module.css';
+import { mapCompassArea, mapCompassPinMatches } from '@/lib/map-compass';
 import { AtlasPlaceChallenge } from '@/components/maps/AtlasPlaceChallenge';
 import { sampleAtlasDeadline } from '@/components/maps/atlas-challenge-clock';
 import type { ChallengeDeadline } from '@/lib/discovery-challenge-window';
@@ -3156,6 +3159,7 @@ function createPeebearMarkerHtml({
   liveTonight = false,
   mayorTag = null,
   localSignalLabel = null,
+  compassScheduled = false,
 }: {
   pulse: PulseState;
   approvedCount: number;
@@ -3175,6 +3179,7 @@ function createPeebearMarkerHtml({
   liveTonight?: boolean;
   mayorTag?: string | null;
   localSignalLabel?: string | null;
+  compassScheduled?: boolean;
 }) {
   const hasChallengeLive = challengeLiveCount > 0;
   const hasCommunitySpark = hasChallengeLive && communitySparkLive;
@@ -3203,6 +3208,8 @@ function createPeebearMarkerHtml({
     liveTonight,
     approvedCount,
   });
+  // An organic schedule is not a live signal, never a new ring or heat tier.
+  const showCompassBadge = compassScheduled && !compact && !active && !relicSignal.label && !mayorTag;
   const showRipple = !compact && (active || relicSignal.actionable);
   const signalGlyph = MAP_RELIC_GLYPH[relicSignal.kind];
   const venueLabel = getMarkerVenueLabel(venueName);
@@ -3212,7 +3219,7 @@ function createPeebearMarkerHtml({
   const safeLocalSignalLabel = localSignalLabel
     ? escapeMarkerAttribute(localSignalLabel.slice(0, 10).toUpperCase())
     : null;
-  const cacheKey = `${pulse}:${visualState}:${active ? 'active' : 'idle'}:${matched ? 'matched' : 'neutral'}:${compact ? 'compact' : 'full'}:${showActivatedMarkerChrome ? `activated-${safeActivationBadgeLabel}` : activated ? 'activated-compact' : 'standard-venue'}:${relicSignal.kind}:${relicSignal.ring}:${relicSignal.label ?? 'no-signal'}:${Math.min(heatScore, 999)}:${legendKey}:${categoryKey}:${adventureSprite}:${safeVenueLabel ?? 'no-label'}:${safeMayorTag ?? 'no-mayor'}:${safeLocalSignalLabel ?? 'no-local'}`;
+  const cacheKey = `${pulse}:${visualState}:${active ? 'active' : 'idle'}:${matched ? 'matched' : 'neutral'}:${compact ? 'compact' : 'full'}:${showActivatedMarkerChrome ? `activated-${safeActivationBadgeLabel}` : activated ? 'activated-compact' : 'standard-venue'}:${relicSignal.kind}:${relicSignal.ring}:${relicSignal.label ?? 'no-signal'}:${Math.min(heatScore, 999)}:${legendKey}:${categoryKey}:${adventureSprite}:${safeVenueLabel ?? 'no-label'}:${safeMayorTag ?? 'no-mayor'}:${safeLocalSignalLabel ?? 'no-local'}:${showCompassBadge ? 'compass-schedule' : 'no-compass'}`;
 
   const cachedHtml = markerIconCache.get(cacheKey);
   if (cachedHtml) {
@@ -3239,6 +3246,7 @@ function createPeebearMarkerHtml({
       <div class="peebear-meta">
         ${safeMayorTag && !compact ? `<span class="peebear-mayor">👑 ${safeMayorTag}</span>` : ''}
       </div>
+      ${showCompassBadge ? `<span class="${compassStyles.pinNote}" aria-hidden="true">Scheduled</span>` : ''}
       <div class="peebear-shadow"></div>
     </div>
   `;
@@ -3706,6 +3714,10 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
   );
   const recommendationNow = useRecommendationClock();
   const tonightActivity = useTonightActivity(adventureCenter, mapReady);
+  const mapCompass = useMapCompass(tonightActivity.compassSample);
+  const compassPilotArea = mapCompassArea(adventureCenter.latitude, adventureCenter.longitude) !== null;
+  const compassBadgeEvent = mapCompass.reading.pin && !atlasListOpen && !selectedPlace && !selectedMeetup && !mapToolsOpen
+    ? mapCompass.reading.item : null;
   const recommendationTimeZone = useMemo(() => {
     // An empty activity snapshot can only fall back to UTC. Retain the chosen
     // city's timezone while browsing it, including cities with no venue rows.
@@ -9432,6 +9444,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
           mayorTag: place.mayor?.tag ?? null,
           localSignalLabel:
             relicSignalLabelByVenueSlug.get(place.slug) ?? null,
+          compassScheduled: mapZoom >= 14 && mapCompassPinMatches(compassBadgeEvent, place.id, place.slug),
         }),
         className: `basedare-maplibre-marker basedare-maplibre-marker--venue${
           isAttentionPick ? ' basedare-maplibre-marker--attention-pick' : ''
@@ -9656,6 +9669,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
     clusteredNearbyMarkers,
     compactMarkerZoomThreshold,
     communitySparkMarkerVenueSlugSet,
+    compassBadgeEvent,
     currentLocationMarkerHtml,
     focusExistingPlace,
     focalAdventureActivity,
@@ -11090,6 +11104,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
     timeZone: recommendationTimeZone ?? (withinDiscoveryArea ? discoveryArea.timeZone : undefined),
   };
   const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
+  const compassFreeIdea = CHAOS_QUESTS.find(quest => quest.id === 'zero-peso-blockbuster');
   const atlasPlaceChallenge = selectedPlace?.slug && selectedPlace.placeId && !selectedPlaceIsPrivateSpot
     ? nearbyDares.find((dare) => dare.venueSlug === selectedPlace.slug && dare.isCommunitySpark === true
       && dare.status === 'PENDING' && dare.shortId && dare.hasVerifiedChallengeWindow === true)
@@ -11748,6 +11763,11 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                     }
                   }}>Guides</button>
                 <MapFreeAdventures area={atlasGuideArea} now={recommendationNow} />
+                {compassPilotArea && compassFreeIdea && !selectedPlace && !selectedMeetup && !mapToolsOpen && !atlasCameraOpen
+                  && !atlasGuidesOpen && !adventurePanelOpen && !(mapAttentionGuideOpen && mapAttentionIntent)
+                  && !showNearbyDareTray && !showStartProofDock
+                  && <MapCompass reading={mapCompass.reading} idea={{ title: compassFreeIdea.title, href: adventureHref(compassFreeIdea.id) }}
+                    onHide={() => { mapCompass.hide(); atlasMapButtonRef.current?.focus({ preventScroll: true }); }} />}
               </>
             )}
             {showStartProofDock ? (

@@ -17,6 +17,7 @@ const rules = [
   [/^lib\/wallet-action-auth/, ['buyer', 'safety', 'social']],
   [/^components\/maps\/(?:AtlasChallengeDeadline\.tsx|AtlasPlaceChallenge\.tsx|atlas-challenge-clock\.ts|atlas-challenge-deadline\.css)$/, ['dare-loop', 'discovery', 'safety']],
   [/^components\/maps\/(?:MapPeeBearPicker\.tsx|map-peebear-pick\.ts)$/, ['discovery']],
+  [/^(?:app\/api\/tonight\/route\.ts|lib\/map-compass(?:-server)?\.ts)$/, ['discovery', 'safety']],
   [/^components\/place-tags\/TagPlaceButton\.tsx$/, ['discovery', 'safety']],
   [/^(components\/maps\/|app\/map\/|lib\/(discovery|recommendation|map-entry|meetups\.ts$)|components\/discovery\/)/, ['discovery']],
   [/^(app\/(dashboard|creator|community|moments)\/|components\/(social|ui\/Notification|adventures\/(MomentMedia|WeeklySpotlight|SharedAdventures)\.tsx)|lib\/(social|creator|community|moment))/, ['social']],
