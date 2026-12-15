@@ -106,3 +106,47 @@ test('the buyer revenue DB integration test selects its registered disposable re
   const unmatched = planChangedChecks(['scripts/revenue-readiness-db-extra.ts'], suites);
   assert.equal(unmatched.passed, false);
 });
+
+test('Atlas deadline controls select Dare safety plus discovery; the guest picker stays discovery-only', () => {
+  const root = 'components/maps/';
+  const clocks = ['AtlasChallengeDeadline.tsx', 'AtlasPlaceChallenge.tsx', 'atlas-challenge-clock.ts', 'atlas-challenge-deadline.css'];
+  for (const file of clocks) {
+    const plan = planChangedChecks([root + file], suites);
+    assert.deepEqual(plan.suites, ['dare-loop', 'discovery', 'safety'], file);
+    for (const script of ['test:dare-loop', 'test:discovery', 'safety:static']) assert.ok(plan.scripts.includes(script), script);
+  }
+  for (const file of ['MapPeeBearPicker.tsx', 'map-peebear-pick.ts', 'AtlasChallengeDeadlineExtra.tsx']) {
+    assert.deepEqual(planChangedChecks([root + file], suites).suites, ['discovery'], file);
+  }
+});
+
+test('the exact place proof composer uses discovery and safety without covering neighboring components', () => {
+  const file = 'components/place-tags/TagPlaceButton.tsx';
+  const plan = planChangedChecks([file], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['discovery', 'safety']);
+  assert.ok(plan.scripts.includes('test:discovery'));
+  assert.ok(plan.scripts.includes('safety:static'));
+  assert.equal(planChangedChecks(['components/place-tags/TagPlaceButtonExtra.tsx'], suites).passed, false);
+});
+
+test('only the existing promotion enquiry form selects the exact new buyer coverage', () => {
+  const plan = planChangedChecks(['app/activations/ActivationIntakeForm.tsx'], suites);
+  assert.deepEqual(plan.suites, ['business', 'buyer']);
+  assert.ok(plan.scripts.includes('test:revenue-focus'));
+  assert.ok(plan.scripts.includes('test:revenue:db'));
+  assert.equal(plan.passed, true);
+  const extraPath = 'app/activations/ActivationIntakeFormExtra.tsx';
+  assert.deepEqual(planChangedChecks([extraPath], suites).uncovered, [extraPath]);
+});
+
+test('Passport fixture and runner select the mandatory real disposable Passport database suite', () => {
+  for (const file of ['scripts/passport-db-integration.ts', 'scripts/run-passport-db-integration.sh']) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['passport'], file);
+    assert.deepEqual(plan.scripts, ['test:passport:db'], file);
+  }
+  const unrelated = 'scripts/passport-db-integration-extra.ts';
+  assert.deepEqual(planChangedChecks([unrelated], suites).uncovered, [unrelated]);
+});

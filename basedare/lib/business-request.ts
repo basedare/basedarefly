@@ -90,6 +90,39 @@ export function businessRequestDedupeSource(
 
 export const BUSINESS_DEFINITION =
   "BaseDare helps businesses attract real people, create authentic content, and turn everyday experiences into opportunities for growth.";
+export const PROMOTION_INTRO = {
+  title: "Promote an event, special, or new menu.",
+  summary: "Tell us what’s coming up at your venue. We’ll help shape it into a short video or a local activity worth sharing.",
+  action: "Plan my promotion",
+  trust: "No account or payment to ask. Nothing is booked or published.",
+  portfolioHref: "https://baseclips-studio.bossxbonk.chatgpt.site/",
+} as const;
+
+export const PROMOTION_STARTERS = [
+  { label: "Happy hour", text: "We’d like to promote a happy hour. The day, time, and offer are: " },
+  { label: "Signature drink", text: "We’d like to show people what makes our signature drink special. The details to capture are: " },
+  { label: "New menu", text: "We’re planning a new menu. The dishes, launch date, and details to capture are: " },
+] as const;
+
+export function promotionStarterNotes(draft: string, starter: (typeof PROMOTION_STARTERS)[number]['text']) {
+  if (draft.includes(starter.trim())) return draft;
+  const proposed = draft.trim() ? draft.trimEnd() + "\n\n" + starter : starter;
+  return proposed.length <= 1200 ? proposed : draft;
+}
+
+/** Once a buyer changes the display venue, don't attach the prefilled place ID to their new text. */
+export function updatePromotionVenue(
+  current: { venue: string; routedVenueId: string; routedVenueSlug: string },
+  venue: string,
+) {
+  const sameVenue = venue.trim() === current.venue.trim();
+  return {
+    venue,
+    routedVenueId: sameVenue ? current.routedVenueId : "",
+    routedVenueSlug: sameVenue ? current.routedVenueSlug : "",
+  };
+}
+
 export const BUSINESS_STEPS = [
   "Tell us your goal.",
   "We help shape a suitable campaign or activity.",

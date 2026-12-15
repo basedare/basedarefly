@@ -42,9 +42,9 @@ async function main() {
   assert.equal((await routes.PUT(req('PUT',{wallet:a,revision:3,progress:{runs:[future]}},a))).status,400);
   await assert.rejects(()=>prisma.$transaction(async(tx)=>{await tx.$executeRawUnsafe('SET LOCAL ROLE anon');await tx.$queryRawUnsafe('SELECT * FROM "AdventureJournal"');}));
   await assert.rejects(()=>prisma.$transaction(async(tx)=>{await tx.$executeRawUnsafe('SET LOCAL ROLE authenticated');await tx.$queryRawUnsafe('SELECT * FROM "AdventureJournal"');}));
+  const incompleteCheckIn = await prisma.venueCheckIn.create({data:{venueId:venues[3].id,walletAddress:a}}); // defaults alone aren't presence evidence
   const sessions = await Promise.all(venues.slice(0,3).map((venue)=>prisma.venueQrSession.create({data:{venueId:venue.id,sessionKey:'local-test-'+venue.id,endsAt:new Date(now.getTime()+60000)}})));
-  await Promise.all(venues.slice(0,3).map((venue,index)=>prisma.venueCheckIn.create({data:{venueId:venue.id,walletAddress:a,scannedAt:now,venueSessionId:sessions[index].id,qrTokenHash:'local-test-token-hash',geoDistanceMeters:10}})));
-  await prisma.venueCheckIn.create({data:{venueId:venues[3].id,walletAddress:a}}); // defaults alone aren't presence evidence
+  const verifiedCheckIns = await Promise.all(venues.slice(0,3).map((venue,index)=>prisma.venueCheckIn.create({data:{venueId:venue.id,walletAddress:a,scannedAt:now,venueSessionId:sessions[index].id,qrTokenHash:'local-test-token-hash',geoDistanceMeters:10}})));
   await prisma.venueCheckIn.create({data:{venueId:venues[3].id,walletAddress:a,proofLevel:'QR_ONLY'}});
   let evidence = await getPassportEvidence(a,area);
   assert.equal(evidence.stamps.length,3);
@@ -76,10 +76,14 @@ async function main() {
   assert.ok((await getPassportEvidence(a,area)).achievements.find((item)=>item.id==='together')?.earnedAt);
   await prisma.meetup.update({where:{id:plan.id},data:{status:'cancelled'}});
   assert.equal((await getPassportEvidence(a,area)).achievements.find((item)=>item.id==='together')?.earnedAt,null);
-  const checkIn = await prisma.venueCheckIn.findFirstOrThrow({where:{walletAddress:a,status:'CONFIRMED',proofLevel:'QR_AND_GPS'}});
+  // Bind the offer to the verified fixture that was not revoked above. The
+  // incomplete row has the same status and proof-level defaults, not evidence.
+  const checkIn = verifiedCheckIns[0];
   const perk = {title:'Test allocated offer',checkInId:checkIn.id,redemptionCode:'TEST12',expiresAt:new Date(now.getTime()+60000).toISOString(),conditions:'Test only, one per eligible check-in'};
   await prisma.venueCheckIn.update({where:{id:checkIn.id},data:{metadataJson:{venuePerk:perk}}});
-  assert.equal((await getPassportEvidence(a,area)).perks.length,1);
+  await prisma.venueCheckIn.update({where:{id:incompleteCheckIn.id},data:{metadataJson:{venuePerk:{...perk,checkInId:incompleteCheckIn.id,redemptionCode:'DECOY1'}}}});
+  const ownedPerks = (await getPassportEvidence(a,area)).perks;
+  assert.deepEqual(ownedPerks.map(({checkInId,code})=>[checkInId,code]),[[checkIn.id,perk.redemptionCode]]);
   assert.equal((await getPassportEvidence(b,area)).perks.length,0);
   await prisma.venueCheckIn.update({where:{id:checkIn.id},data:{metadataJson:{venuePerk:{...perk,redeemedAt:now.toISOString()}}}});
   assert.equal((await getPassportEvidence(a,area)).perks.length,0);

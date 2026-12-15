@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import {
   businessWorkspaceRequested,
   isGeneralBusinessEntry,
 } from "./business-entry-policy.ts";
 import {
   BUSINESS_GOAL_ORDER,
+  PROMOTION_INTRO,
+  PROMOTION_STARTERS,
   businessRequestHref,
   confirmedBusinessEnquiry,
+  promotionStarterNotes,
+  updatePromotionVenue,
 } from "./business-request.ts";
 test("the public entry stays guest-friendly while existing targeted workspace routes remain intact", () => {
   for (const query of [
@@ -120,4 +125,50 @@ test("truthful confirmation requires an actual saved enquiry ID, not an empty su
       })?.closeRoomHref,
       null,
     );
+});
+
+
+test("venue promotions lead to the existing proposal-only visibility brief", () => {
+  assert.equal(PROMOTION_INTRO.action, "Plan my promotion");
+  assert.match(PROMOTION_INTRO.trust, /No account or payment/);
+  assert.equal(PROMOTION_INTRO.portfolioHref, "https://baseclips-studio.bossxbonk.chatgpt.site/");
+  const home = new URL(businessRequestHref('visibility-brief', 'home-business', 'General Luna'), 'https://www.basedare.xyz');
+  assert.equal(home.pathname, '/activations');
+  assert.deepEqual(Object.fromEntries(home.searchParams), {
+    source: 'home-business',
+    missionType: 'visibility-brief',
+    goal: 'launch',
+    budgetRange: 'discuss',
+    packageId: 'pilot-drop',
+    buyerType: 'other',
+    city: 'General Luna',
+  });
+  const view = readFileSync(new URL('../components/BusinessWelcome.tsx', import.meta.url), 'utf8');
+  assert.match(view, /businessRequestHref\("visibility-brief",/);
+  assert.match(view, /href="\/brands\/portal\?workspace=1"/);
+  assert.match(view, /Portfolio example, not BaseDare client work/);
+  assert.match(view, /<BusinessGoalPicker/);
+});
+
+test("promotion starters help writing without replacing, duplicating, or truncating an existing brief", () => {
+  assert.deepEqual(PROMOTION_STARTERS.map(({ label }) => label), ['Happy hour', 'Signature drink', 'New menu']);
+  for (const { text } of PROMOTION_STARTERS) {
+    assert.equal(promotionStarterNotes('', text), text);
+    const draft = 'Use a close-up of our rim lighting and new cups.';
+    const combined = promotionStarterNotes(draft, text);
+    assert.equal(combined, draft + '\n\n' + text);
+    assert.equal(promotionStarterNotes(combined, text), combined);
+    assert.equal(promotionStarterNotes(draft.repeat(25), text), draft.repeat(25));
+  }
+});
+
+test("editing a promotional venue cannot carry the previous canonical venue identity", () => {
+  const current = { venue: 'Nalu Cafe Bistro Siargao', routedVenueId: 'original', routedVenueSlug: 'nalu-cafe-bistro-siargao' };
+  assert.deepEqual(updatePromotionVenue(current, 'Bravo Restaurant Siargao'), {
+    venue: 'Bravo Restaurant Siargao',
+    routedVenueId: '',
+    routedVenueSlug: '',
+  });
+  assert.deepEqual(updatePromotionVenue(current, current.venue), current);
+  assert.deepEqual(updatePromotionVenue(current, '').routedVenueId, '');
 });

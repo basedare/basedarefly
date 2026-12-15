@@ -5,12 +5,17 @@ import { spawnSync } from 'node:child_process';
 
 // Reviewed mappings select registered suites, never commands supplied by observations.
 const rules = [
+  [/^app\/activations\/ActivationIntakeForm\.tsx$/, ['buyer', 'business']],
+  [/^(?:app\/api\/discovery\/route\.ts|lib\/(?:chaos-quests|home-activities)\.ts)$/, ['discovery']],
   [/^app\/venues\/\[slug\]\/(?:page\.tsx|venue-atlas(?:\.module\.css|\.ts))$/, ['discovery', 'social', 'business']],
   [/^(?:app\/home-horizon\.css|components\/PeeBearOrb\.tsx)$/, ['discovery']],
   [/^(app\/(earn\/|dare\/|create\/|api\/(dares\/|upload\/dare-proof\/|baseclips\/)|dashboard\/|page\.tsx)|components\/(Navbar\.tsx|Footer\.tsx|ViewToggle\.tsx|ClientLoader\.tsx|DeferredLivePotBubble\.tsx|DareGenerator\.tsx|PaidAvailability\.tsx|DareShareButton\.tsx|DareClipPermission\.tsx|SubmitEvidence\.tsx|HeroEllipticalStream\.tsx|dares\/|home\/|creators\/)|lib\/(product-copy|creator-missions-server|dare-loop-presentation|dare-share|dare-proof|dare-media-export|home-activity-examples|markets))/, ['dare-loop', 'discovery', 'safety']],
   [/^(lib\/(account-access|takeoff-|participation-scorecard|moment-release|retention-email)|components\/(RecoverableAccount|admin\/(TakeoffPanel|RetentionStatus)|adventures\/ShareAdventure)|app\/(admin\/founder-scoreboard|api\/admin\/takeoff|api\/growth\/participation|api\/adventure-submissions)|scripts\/takeoff-db-check|scripts\/run-adventure-sharing-db|tsconfig\.test\.json)/, ['takeoff', 'social', 'safety']],
   [/^(app\/api\/(brands|campaigns)|app\/brands\/|lib\/(buyer-workspace|campaign-|business-|financial-canon)|scripts\/(run-|render-)?buyer-workspace)/, ['buyer', 'business']],
   [/^lib\/wallet-action-auth/, ['buyer', 'safety', 'social']],
+  [/^components\/maps\/(?:AtlasChallengeDeadline\.tsx|AtlasPlaceChallenge\.tsx|atlas-challenge-clock\.ts|atlas-challenge-deadline\.css)$/, ['dare-loop', 'discovery', 'safety']],
+  [/^components\/maps\/(?:MapPeeBearPicker\.tsx|map-peebear-pick\.ts)$/, ['discovery']],
+  [/^components\/place-tags\/TagPlaceButton\.tsx$/, ['discovery', 'safety']],
   [/^(components\/maps\/|app\/map\/|lib\/(discovery|recommendation|map-entry|meetups\.ts$)|components\/discovery\/)/, ['discovery']],
   [/^(app\/(dashboard|creator|community|moments)\/|components\/(social|ui\/Notification|adventures\/(MomentMedia|WeeklySpotlight|SharedAdventures)\.tsx)|lib\/(social|creator|community|moment))/, ['social']],
   [/^(lib\/contribution|app\/api\/(admin\/)?contribution|components\/contributions|app\/island-trials\/seasons)/, ['recognition']],
@@ -18,6 +23,7 @@ const rules = [
   [/^(app\/(global\.css|page\.tsx|layout\.tsx)|components\/(Business|MatrixRain|IdentityButton|Providers|home\/)|package(-lock)?\.json|next\.config|prisma\/)/, ['buyer', 'business', 'discovery', 'safety']],
   [/^(harness\/|scripts\/(http-redirect|static-production|expired-refund))/, ['harness', 'safety']],
   [/^(?:app\/api\/(?:cron\/retry-payouts|refund\/expired|verify-proof)\/route\.ts|lib\/(?:dare-approval|payment-readiness(?:-server)?|settlement-evidence)\.ts|scripts\/settlement-fixture\.ts)$/, ['payout-safety']],
+  [/^scripts\/(?:passport-db-integration\.ts|run-passport-db-integration\.sh)$/, ['passport']],
   [/^scripts\/revenue-readiness-db\.ts$/, ['business']],
 ];
 const runtime = /\.(?:[cm]?[jt]sx?|css|prisma|sql|sh|json)$/;

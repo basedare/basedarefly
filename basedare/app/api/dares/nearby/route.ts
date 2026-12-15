@@ -13,6 +13,7 @@ import {
   shouldShowDareInMapViewport,
 } from '@/lib/community-spark-map-policy';
 import { getActionSportsCommunitySparkByStreamId } from '@/lib/action-sports-community-sparks';
+import { projectCuratedChallengeDeadline, type ChallengeDeadline } from '@/lib/discovery-challenge-window';
 
 // Query schema
 const requiredLatitude = z.preprocess(
@@ -113,8 +114,8 @@ export async function GET(request: NextRequest) {
     const queryResult = NearbyQuerySchema.safeParse({
       lat: searchParams.get('lat'),
       lng: searchParams.get('lng'),
-      radius: searchParams.get('radius'),
-      limit: searchParams.get('limit'),
+      radius: searchParams.get('radius') ?? undefined,
+      limit: searchParams.get('limit') ?? undefined,
       viewerLat: searchParams.get('viewerLat'),
       viewerLng: searchParams.get('viewerLng'),
     });
@@ -152,7 +153,7 @@ export async function GET(request: NextRequest) {
     const bounds = getBoundingBox(lat, lng, radius);
 
     console.log(
-      `[NEARBY] Query: lat=${lat}, lng=${lng}, radius=${radius}km, geohash=${queryGeohash}`
+      `[NEARBY] Query radius=${radius}km`
     );
 
     // Query both explicit nearby dares and venue-anchored active dares so
@@ -294,21 +295,76 @@ export async function GET(request: NextRequest) {
       .sort((a, b) => a.distanceKm - b.distanceKm)
       .slice(0, limit);
 
+    // Deadline data are narrower than map inventory. Read a database-backed
+    // current public/unoccupied challenge snapshot only for likely curated pins.
+    // Filters do not select or expose the private invite or claim records.
+    const timerCandidates = nearbyDares.filter((dare) => dare.isCommunitySpark &&
+      dare.status === 'PENDING' && dare.expiresAt !== null && !dare.requireSentinel);
+    const latestDeadlines = new Map<string, ChallengeDeadline>();
+    if (timerCandidates.length) {
+      const deadlineRows = await withTimeout(prisma.dare.findMany({
+        where: {
+          id: { in: timerCandidates.map(({ id }) => id) },
+          status: 'PENDING',
+          tag: 'community',
+          bounty: 0,
+          streamId: { startsWith: 'community-spark:' },
+          expiresAt: { gt: new Date() },
+          inviteToken: null,
+          targetWalletAddress: null,
+          claimedBy: null,
+          videoUrl: null,
+          requireSentinel: false,
+          venue: { status: 'ACTIVE' },
+          AND: [
+            { OR: [{ moderatorDecision: null }, { moderatorDecision: 'APPROVED' }] },
+            { OR: [{ claimRequestStatus: null }, { claimRequestStatus: 'REJECTED' }] },
+            { OR: [
+              { streamerHandle: null },
+              { streamerHandle: { in: ['@open', '@everyone'], mode: 'insensitive' } },
+            ] },
+          ],
+        },
+        select: {
+          id: true,
+          title: true,
+          streamId: true,
+          bounty: true,
+          tag: true,
+          status: true,
+          shortId: true,
+          outcomeContractFamily: true,
+          expiresAt: true,
+          venue: { select: { slug: true, status: true } },
+        },
+      }), 400, 'Challenge deadline query timed out').catch(() => []);
+      // Recheck the exact expiry after loading. Equality is already closed,
+      // consistent with the claim route's strictly greater-than write condition.
+      const checkedAt = new Date();
+      for (const row of deadlineRows) {
+        const deadline = projectCuratedChallengeDeadline(row, checkedAt);
+        if (deadline) latestDeadlines.set(row.id, deadline);
+      }
+    }
+
     console.log(
-      `[NEARBY] Found ${nearbyDares.length} dares within ${radius}km of (${lat}, ${lng})`
+      `[NEARBY] Found ${nearbyDares.length} dares within ${radius}km`
     );
 
     const response = setNearbyCacheHeaders(NextResponse.json({
       success: true,
       data: {
-        dares: nearbyDares,
+        dares: nearbyDares.map((dare) => ({
+          ...dare,
+          deadline: latestDeadlines.get(dare.id) ?? null,
+        })),
         count: nearbyDares.length,
         queryLocation: {
           // Only return approximate location (geohash precision)
           geohash: queryGeohash,
         },
       },
-    }), Boolean(viewerLocation));
+    }), Boolean(viewerLocation) || latestDeadlines.size > 0);
     response.headers.set('X-BaseDare-Data-Source', 'database');
     return response;
   } catch (error) {

@@ -43,7 +43,7 @@ export type ActivitySuggestion = {
   id: string; title: string; summary: string; minutes: number; steps: string[];
   moods: Exclude<AdventureMood, 'any'>[];
   daylight?: boolean; evening?: boolean;
-  collection?: 'Chaos Quests' | 'Island Trials'; category?: string; hook?: string; company?: string;
+  collection?: 'Chaos Quests' | 'Island Trials'; category?: string; hook?: string; company?: string; requiresCompanion?: true;
   cover?: { art: string; line: string; tone: 'cyan' | 'violet' | 'gold' };
   creator?: { hook: string; filming: string; caption: string; invitation: string };
   result?: string;
