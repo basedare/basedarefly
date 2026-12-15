@@ -92,16 +92,33 @@
   inset:calc(var(--atlas-top) + 66px) auto auto var(--atlas-edge);
   width:min(430px,calc(100% - 2 * var(--atlas-edge)));
   max-height:calc(100% - var(--atlas-top) - 82px);
-  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  padding:13px!important;border:1px solid #ccbcff4f;border-radius:23px;
+  overflow:hidden;
+  padding:9px!important;border:1px solid #ccbcff4f;border-radius:23px;
   background:linear-gradient(150deg,#201a32,#090b1b 70%);
   box-shadow:0 23px 58px #03041394,inset 0 1px #fff2;
   transform-origin:15% 0;
 }
-.bd-atlas-map .map-shell-frame .map-command-header[data-tools-open="true"]{display:flex;flex-direction:column;align-items:stretch;gap:9px}
-.bd-atlas-map .map-shell-frame .map-tools-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.bd-atlas-map .map-shell-frame .map-area-picker-panel{position:static;width:auto;max-height:none}
-.bd-atlas-map .map-shell-frame .map-search-popover{position:relative;inset:auto;margin-top:7px;max-height:min(42dvh,360px);overflow:auto}
+.bd-atlas-map .map-shell-frame .map-command-header[data-tools-open="true"]{
+  display:grid;grid-template: auto minmax(0,1fr) / minmax(0,1fr);
+  align-items:stretch;gap:4px;
+}
+.bd-atlas-map .map-shell-frame .map-command-header > .map-tools-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-width:0;padding-inline:4px;margin-bottom:2px;
+}
+.bd-atlas-map .map-shell-frame .map-tools-heading > button{flex:none}
+.bd-atlas-map .map-shell-frame .map-tools-body{
+  display:flex;flex-direction:column;gap:7px;min-width:0;min-height:0;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:4px;scroll-padding-block:5px;
+}
+.bd-atlas-map .map-shell-frame .map-tools-body > *{flex:none;min-width:0}
+.bd-atlas-map .map-shell-frame .map-tools-body .map-area-picker{margin-bottom:0}
+.bd-atlas-map .map-shell-frame .map-tools-body .map-area-picker-panel{position:static;width:auto;max-height:none;overflow:visible}
+.bd-atlas-map .map-shell-frame .map-tools-body .map-search-popover{position:relative;inset:auto;margin-top:7px;max-height:none}
+.bd-atlas-map .map-shell-frame .map-tools-body .map-status-rail{
+  flex-wrap:wrap;overflow:visible;margin-inline:0;width:100%!important;
+}
 .bd-atlas-map .map-shell-frame .map-place-search input{min-height:44px;min-width:0;font-size:16px}
 .bd-atlas-map .map-shell-frame .atlas-tools-place-actions{min-height:44px;text-align:left;padding-inline:8px;color:#ddc9ff;text-decoration:underline;text-underline-offset:3px}
 @media (prefers-reduced-motion:no-preference) {
@@ -175,6 +192,61 @@ body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-navigation-co
   width:min(380px,calc(100% - 2 * var(--atlas-edge)));max-height:none;
   transform:none;
 }
+/* The native top layer owns the expanded place, not the map's stacking
+   contexts. Keep just the title and close/collapse above one scroll region. */
+body.bd-map-route-active .bd-atlas-map .map-shell-frame dialog.selected-place-panel-wrap.atlas-mobile-place-dialog{
+  --atlas-place-top:max(4.5rem,calc(env(safe-area-inset-top) + .5rem));
+  --atlas-place-bottom:max(.5rem,env(safe-area-inset-bottom));
+  position:fixed;inset:var(--atlas-place-top) max(.5rem,env(safe-area-inset-right)) var(--atlas-place-bottom) max(.5rem,env(safe-area-inset-left))!important;
+  width:auto;max-width:none;height:calc(100dvh - var(--atlas-place-top) - var(--atlas-place-bottom));max-height:none!important;
+  margin:0;padding:0;border:0;overflow:hidden;background:transparent;color:inherit;
+}
+body.bd-map-route-active .bd-atlas-map .map-shell-frame[data-immersive="true"] dialog.atlas-mobile-place-dialog{
+  --atlas-place-top:max(.5rem,env(safe-area-inset-top));
+}
+@media(max-height:540px){
+  body.bd-map-route-active .bd-atlas-map .map-shell-frame dialog.selected-place-panel-wrap.atlas-mobile-place-dialog{--atlas-place-top:max(.5rem,env(safe-area-inset-top))}
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog:not([open]){display:none}
+.bd-atlas-map .atlas-mobile-place-dialog::backdrop{background:#050613b8}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .place-panel-popup{
+  display:flex;flex-direction:column;height:100%;min-height:0;animation:none;will-change:auto;
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .selected-place-panel-stack{
+  height:100%;max-height:100%!important;min-height:0;
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .selected-place-panel-header{
+  position:relative;max-height:none;overflow:visible;padding:6px 13px 10px;
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .map-sheet-drag-handle{
+  display:flex;height:24px;margin-bottom:2px;
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .selected-place-panel-header h3{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  font-size:clamp(1.12rem,4.9vw,1.4rem);line-height:1.1;overflow-wrap:anywhere;
+}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .atlas-place-shell-action{width:44px;height:44px}
+.bd-atlas-map .map-shell-frame .atlas-mobile-place-dialog .selected-place-panel-content{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:8px 13px 16px!important;scroll-padding-block:8px 16px;
+}
+.bd-atlas-map .atlas-mobile-place-dialog .atlas-place-sheet-primary{display:grid;gap:8px;margin-bottom:7px}
+.bd-atlas-map .atlas-mobile-place-dialog .atlas-place-sheet-primary .venue-action-rail--lead{margin-top:0!important}
+.bd-atlas-map .atlas-mobile-place-dialog .atlas-place-sheet-primary .venue-action-rail--lead-duo{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+}
+@media(min-width:768px) and (max-width:1023px) and (max-height:540px){
+  .bd-atlas-map .map-shell-frame .atlas-place-summary .atlas-summary-drag{
+    display:flex;margin:0 auto 3px;height:20px;align-items:center;justify-content:center;padding:0 23px;
+  }
+  .bd-atlas-map .atlas-place-summary .atlas-summary-drag span{width:31px;height:3px;border-radius:9px;background:#dfcfff60}
+}
+
+.bd-atlas-map .atlas-mobile-place-dialog .atlas-place-sheet-primary .map-primary-action-button{
+  min-height:44px;height:auto;align-self:start;
+}
+.bd-atlas-map .atlas-mobile-place-dialog .atlas-room-messages{max-height:none;overflow:visible}
+
 .bd-atlas-map .basedare-maplibre-map[data-atlas-guides="false"] .map-guide-controls,
 .bd-atlas-map .basedare-maplibre-map[data-atlas-list="true"] .map-guide-controls{display:none}
 body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-guide-controls{

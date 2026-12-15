@@ -81,6 +81,34 @@ test('key signal examples use actual map labels and never present an active payo
   }
 });
 
+test('search and filters has an intrinsic header, one body scroller and keyboard return', () => {
+  const map = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const css = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.match(map, /aria-labelledby="map-search-tools-title"/);
+  assert.match(map, /id="map-search-tools-title"[\s\S]*?className="map-tools-body"[\s\S]*?aria-label="Search places"/);
+  assert.match(map, /event\.key === 'Escape'[^\n]*mapToolsToggleRef\.current\?\.focus/);
+  assert.match(css, /map-command-header\[data-tools-open="true"\]\{\s*display:grid;grid-template: auto minmax\(0,1fr\)/);
+  assert.match(map, /if \(mapToolsOpen\) \{\s*if \(!atlasToolsPanelRef\.current\?\.contains\(target\) && !mapToolsToggleRef\.current\?\.contains\(target\)\)/);
+  assert.match(css, /map-tools-body\{[\s\S]*?overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain/);
+  assert.match(css, /map-area-picker-panel\{position:static;width:auto;max-height:none;overflow:visible\}/);
+});
+
+test('the expanded mobile place owns the modal layer while the compact and save views stay unchanged', () => {
+  const map = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const wrapper = fs.readFileSync('components/maps/AtlasPlacePanelFrame.tsx', 'utf8');
+  const css = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.match(map, /isMobileViewport && selectedPlace && !atlasListOpen && !showCompactSelectedPlacePanel && !hasSaveSpotPanel/);
+  assert.match(map, /placeOverlayVisible = placeProofComposerOpen \|\| Boolean\(proofMoment\) \|\| proofReelOpen \|\| meetupComposerOpen/);
+  assert.match(wrapper, /if \(!modal \|\| suspended \|\| !dialog\) return;\s*(?:\/\/[^\n]*\n\s*)*dialog\.showModal\(\)/);
+  assert.match(map, /suspended=\{placeOverlayVisible\}/);
+  assert.match(map, /event\.key === 'Escape' && !event\.defaultPrevented && !placeOverlayVisible/);
+  assert.match(wrapper, /aria-labelledby=\{titleId\}/);
+  assert.match(wrapper, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); onCollapse\(\);/);
+  assert.match(map, /className="atlas-place-sheet-primary">\s*\{selectedPlaceStateCard\}\s*\{selectedPlaceLeadActionRail\}/);
+  assert.match(map, /\[compactPlaceHandleRef\.current, mapToolsToggleRef\.current, atlasMapButtonRef\.current\][\s\S]*?getClientRects\(\)/);
+  assert.match(css, /atlas-mobile-place-dialog \.atlas-room-messages\{max-height:none;overflow:visible\}/);
+});
+
 test('renderer fallback has area-local rows and does not block meaningful controls', () => {
   const fallback = { lat: -33.86, lng: 151.21 };
   const candidate = { id: 'known-sydney-place', latitude: -33.87, longitude: 151.22 };
