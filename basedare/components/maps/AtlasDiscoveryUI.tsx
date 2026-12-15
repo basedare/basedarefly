@@ -119,7 +119,7 @@ export function AtlasNearbyList({ areaLabel, rows, idea, status, onClose, footer
   );
 }
 
-export function AtlasPlaceSummary({ title, kind, description, address, detailsHref, onClose, onZoom, onDetails, dragHandle }: {
+export function AtlasPlaceSummary({ title, kind, description, address, detailsHref, onClose, onZoom, onDetails, dragHandle, challengePreview }: {
   title: string;
   kind: AdventureSpriteKind;
   description?: string | null;
@@ -129,6 +129,7 @@ export function AtlasPlaceSummary({ title, kind, description, address, detailsHr
   onZoom: () => void;
   onDetails: () => void;
   dragHandle?: ReactNode;
+  challengePreview?: ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -139,6 +140,7 @@ export function AtlasPlaceSummary({ title, kind, description, address, detailsHr
         <button className="atlas-round-close" type="button" onClick={onClose} aria-label="Close place panel"><X size={18} /></button>
       </div>
       {description || address ? <p className="atlas-place-description">{description || address}</p> : null}
+      {challengePreview}
       <div className="atlas-place-actions">
         <button type="button" onClick={onZoom}><Focus size={18} aria-hidden="true" />Zoom here</button>
         {detailsHref ? <Link href={detailsHref} prefetch={false}>Details</Link> : <button type="button" onClick={onDetails}>Details</button>}

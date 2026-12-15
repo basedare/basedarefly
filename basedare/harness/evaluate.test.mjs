@@ -283,3 +283,51 @@ test("proposals are deterministic and do not share mutable review gates across c
   edited.proposals[0].cohortComparability.requiredChecks.length = 0;
   assert.deepEqual(planImprovements(observation(counts)), baseline);
 });
+
+import { evaluateLearningReplay } from "./learning-replay.mjs";
+
+const replayCohort = (from, to, counts = {}) => ({
+  source: "admin-free-adventure-qr",
+  unit: "browser_journey_target",
+  complete: true,
+  windowStart: from,
+  windowEnd: to,
+  counts: { entries: 20, landings: 15, starts: 4, selfReportedFinishes: 2, shareActions: 0, verifiedCompletions: 1, ...counts },
+});
+function replayFixture() {
+  return {
+    proposalId: "review-ask-peebear-picker",
+    asOf: "2026-12-16T00:00:00Z",
+    baseline: replayCohort("2026-12-01T00:00:00Z", "2026-12-08T00:00:00Z"),
+    candidate: replayCohort("2026-12-08T00:00:00Z", "2026-12-15T00:00:00Z", { starts: 6, selfReportedFinishes: 4, verifiedCompletions: 1 }),
+    review: {
+      receipt: "review-approved-01",
+      comparable: true,
+      guardrails: { safety: true, consent: true, verification: true, moderation: true },
+    },
+  };
+}
+test("learning replay distinguishes self-reports from recorded verified outcomes and cannot apply proposals", () => {
+  const result = evaluateLearningReplay(replayFixture());
+  assert.equal(result.status, "READY_FOR_MANUAL_REVIEW");
+  assert.equal(result.candidate.recordedVerifiedCompletions, 1);
+  assert.equal(result.baseline.recordedVerifiedCompletions, 1);
+  assert.equal(result.candidate.observedStarts, 6);
+  assert.ok(Object.values(result.gates).every((allowed) => allowed === false));
+  assert.equal(result.measuredImprovement, false);
+});
+test("learning replay holds incomplete, synthetic, low-count and unauthorized comparisons", () => {
+  const value = replayFixture();
+  const { review } = value;
+  assert.equal(evaluateLearningReplay({ ...value, candidate: { ...value.candidate, source: "fixture" } }).status, "FIXTURE_ONLY");
+  assert.equal(evaluateLearningReplay({ ...value, candidate: { ...value.candidate, complete: false, counts: null } }).status, "HOLD_INCOMPLETE_EVIDENCE");
+  assert.equal(evaluateLearningReplay({ ...value, review: { ...review, guardrails: { ...review.guardrails, consent: false } } }).status, "STOP_GUARDRAIL_REVIEW");
+  assert.equal(evaluateLearningReplay({ ...value, review: { ...review, receipt: null } }).status, "HOLD_COMPARABILITY_OR_REVIEW");
+  assert.equal(evaluateLearningReplay({ ...value, candidate: value.baseline }).status, "HOLD_COMPARABILITY_OR_REVIEW");
+  assert.equal(evaluateLearningReplay({ ...value, candidate: { ...value.candidate, counts: { ...value.candidate.counts, landings: 8 } } }).status, "HOLD_TOO_LITTLE_EVIDENCE");
+});
+test("learning replay rejects raw personal fields and future evidence", () => {
+  const fixture = replayFixture();
+  assert.throws(() => evaluateLearningReplay({ ...fixture, locationHistory: ["not allowed"] }));
+  assert.throws(() => evaluateLearningReplay({ ...fixture, candidate: { ...fixture.candidate, windowEnd: "2026-12-20T00:00:00Z" } }));
+});

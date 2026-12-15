@@ -226,3 +226,96 @@ test("solo and paid intents never turn free play into a paid opportunity or a me
     []
   );
 });
+
+import { projectCuratedChallengeDeadline } from "./discovery-challenge-window";
+import { buildPeeBearPick, peeBearPickContextSchema } from "./discovery-peebear-picks";
+import { SIARGAO_ACTIVITY_AREA } from "./home-activities";
+
+const deadlineAt = new Date("2026-12-15T14:00:00.000Z");
+const liveChallenge = {
+  title: "What’s your pre-surf routine?",
+  streamId: "community-spark:surf_prep_signal_marco:v5",
+  bounty: 0,
+  tag: "community",
+  status: "PENDING",
+  shortId: "Public01",
+  outcomeContractFamily: "EXPERIENCE_EXECUTION",
+  expiresAt: deadlineAt,
+  venue: { slug: "marco-surf-school-siargao", status: "ACTIVE" },
+};
+test("curated challenge shows an exact public deadline only until the expiry boundary", () => {
+  const oneMsBefore = new Date(deadlineAt.getTime() - 1);
+  assert.deepEqual(projectCuratedChallengeDeadline(liveChallenge, oneMsBefore), {
+    kind: "challenge-closes",
+    expiresAt: deadlineAt.toISOString(),
+    checkedAt: oneMsBefore.toISOString(),
+  });
+  assert.equal(projectCuratedChallengeDeadline(liveChallenge, deadlineAt), null);
+  assert.equal(projectCuratedChallengeDeadline(liveChallenge, new Date(deadlineAt.getTime() + 1)), null);
+});
+test("withhold presentation for paid, completed, outdated, mismatched and unconfirmed challenges", () => {
+  const now = new Date(deadlineAt.getTime() - 60000);
+  for (const patch of [
+    { title: "QA place challenge" },
+    { streamId: null },
+    { streamId: "community-spark:surf_prep_signal_marco:v4" },
+    { shortId: null },
+    { status: "VERIFIED" },
+    { bounty: 500 },
+    { tag: null },
+    { outcomeContractFamily: "PUBLICATION" },
+    { venue: { ...liveChallenge.venue, status: "INACTIVE" } },
+    { venue: { ...liveChallenge.venue, slug: "unrelated-place" } },
+    { expiresAt: null },
+    { expiresAt: new Date(NaN) },
+  ]) assert.equal(projectCuratedChallengeDeadline({ ...liveChallenge, ...patch }, now), null);
+});
+const eveningInSiargao = new Date("2026-12-15T13:00:00.000Z");
+const createSolo = peeBearPickContextSchema.parse({
+  mood: "create",
+  maxMinutes: 15,
+  company: "solo",
+  budget: "free",
+});
+test("PeeBear suggests a real free story, cycles to another, then resets with no saved profile", () => {
+  const primary = buildPeeBearPick(SIARGAO_ACTIVITY_AREA, createSolo, eveningInSiargao);
+  assert.equal(primary.pick?.id, "zero-peso-blockbuster");
+  assert.equal(primary.pick?.pricePhp, 0);
+  assert.match(primary.pick?.reason ?? "", /Make something · 15 min · Free/);
+  assert.match(primary.pick?.href ?? "", /^\/adventures\/zero-peso-blockbuster\?/);
+  assert.ok(primary.hasAnother);
+  const next = buildPeeBearPick(SIARGAO_ACTIVITY_AREA, { ...createSolo, after: primary.pick?.id }, eveningInSiargao);
+  assert.equal(next.pick?.id, "coconut-ceo");
+  assert.equal(next.pick?.requiresCompanion, false);
+  assert.deepEqual(buildPeeBearPick(SIARGAO_ACTIVITY_AREA, createSolo, eveningInSiargao), primary);
+});
+test("PeeBear uses explicit company and time before ranking, never adds unavailable ideas", () => {
+  const fast = buildPeeBearPick(SIARGAO_ACTIVITY_AREA, { ...createSolo, maxMinutes: 10 }, eveningInSiargao);
+  assert.equal(fast.pick?.id, "coconut-ceo");
+  const group = buildPeeBearPick(SIARGAO_ACTIVITY_AREA, { ...createSolo, company: "together" }, eveningInSiargao);
+  assert.ok(group.pick?.requiresCompanion);
+  assert.match(group.pick.reason, /willing friend/);
+  const seen = new Set<string>();
+  let after: string | undefined;
+  for (let i = 0; i < 40; i++) {
+    const row = buildPeeBearPick(SIARGAO_ACTIVITY_AREA, { ...createSolo, after }, eveningInSiargao);
+    assert.ok(row.pick && !row.pick.requiresCompanion && row.pick.minutes <= 15);
+    assert.notEqual(row.pick.id, "three-details"); // Daylight-only.
+    if (seen.has(row.pick.id)) {
+      assert.equal(row.pick.id, "zero-peso-blockbuster");
+      break;
+    }
+    seen.add(row.pick.id);
+    after = row.pick.id;
+  }
+  assert.ok(seen.size > 2 && seen.size < 40);
+});
+test("PeeBear rejects raw personal fields and does not echo browsing precision or labels", () => {
+  assert.equal(peeBearPickContextSchema.safeParse({ ...createSolo, wallet: "nope" }).success, false);
+  assert.equal(peeBearPickContextSchema.safeParse({ ...createSolo, budget: "paid" }).success, false);
+  assert.equal(peeBearPickContextSchema.safeParse({ ...createSolo, after: "../past" }).success, false);
+  const elsewhere = buildPeeBearPick({ lat: 14.59951984, lng: 120.984241413, label: "Private note" }, createSolo, eveningInSiargao);
+  assert.ok(elsewhere.pick);
+  assert.match(elsewhere.pick.href, /lat=14\.6&lng=120\.98(&|$)/);
+  assert.doesNotMatch(elsewhere.pick.href, /Private/);
+});

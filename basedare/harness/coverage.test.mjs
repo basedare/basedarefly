@@ -106,3 +106,16 @@ test('the buyer revenue DB integration test selects its registered disposable re
   const unmatched = planChangedChecks(['scripts/revenue-readiness-db-extra.ts'], suites);
   assert.equal(unmatched.passed, false);
 });
+
+test('Atlas deadline controls select Dare safety plus discovery; the guest picker stays discovery-only', () => {
+  const root = 'components/maps/';
+  const clocks = ['AtlasChallengeDeadline.tsx', 'AtlasPlaceChallenge.tsx', 'atlas-challenge-clock.ts', 'atlas-challenge-deadline.css'];
+  for (const file of clocks) {
+    const plan = planChangedChecks([root + file], suites);
+    assert.deepEqual(plan.suites, ['dare-loop', 'discovery', 'safety'], file);
+    for (const script of ['test:dare-loop', 'test:discovery', 'safety:static']) assert.ok(plan.scripts.includes(script), script);
+  }
+  for (const file of ['MapPeeBearPicker.tsx', 'map-peebear-pick.ts', 'AtlasChallengeDeadlineExtra.tsx']) {
+    assert.deepEqual(planChangedChecks([root + file], suites).suites, ['discovery'], file);
+  }
+});

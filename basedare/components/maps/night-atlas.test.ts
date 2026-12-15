@@ -8,6 +8,7 @@ import { getAdventurePlaceSprite } from '../../lib/map-adventure-policy';
 import { MEETUP_TYPES, MEETUP_TYPE_GLYPH, createMeetupMarkerHtml } from '../../lib/meetups';
 import { getNightAtlasCoast, NIGHT_ATLAS_COAST_HALO_ID, NIGHT_ATLAS_COAST_ID } from './night-atlas-style';
 import { NIGHT_ATLAS_RETICLE } from './atlas-selection';
+import { buildMapPeeBearRequest, coarsePeeBearRequestArea, readMapPeeBearPick } from './map-peebear-pick';
 import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
 
 const style: StyleSpecification = {
@@ -120,4 +121,34 @@ test('Free Ideas is a single user-opened sheet, with no talking dock or navigati
   assert.match(ideas, /CHAOS_QUESTS\.filter[^]*?All free adventures[^]*?Adjust time & mood/);
   assert.match(ideas, /No account, upload or public post needed/);
   assert.match(css, /prefers-reduced-motion:no-preference[^]*?\.atlas-idea-button:active \.atlas-idea-bear/);
+});
+test('opt-in map picks use only coarse browsing area and explicit validated choices', () => {
+  const source = { lat: 37.771234, lng: -122.434567, label: 'A user-entered street address', timeZone: 'America/Los_Angeles' };
+  const area = coarsePeeBearRequestArea(source);
+  assert.deepEqual(area, { lat: 37.75, lng: -122.45, radiusKm: 25, areaLabel: 'Selected map area', timeZone: 'America/Los_Angeles' });
+  assert.equal(coarsePeeBearRequestArea({ ...source, lat: Infinity }), null);
+  assert.ok(area);
+  const choices = { mood: 'create', maxMinutes: 15, company: 'solo' } as const;
+  assert.deepEqual(buildMapPeeBearRequest(area, choices), { ...area, pick: { ...choices, budget: 'free' } });
+  assert.deepEqual(buildMapPeeBearRequest(area, choices, 'coconut-ceo').pick, { ...choices, budget: 'free', after: 'coconut-ceo' });
+});
+
+test('map pick cards accept only canonical free ideas that fit the volunteered constraints', () => {
+  const area = coarsePeeBearRequestArea({ lat: 9.795317, lng: 126.158583, label: 'Unnecessary precise context' });
+  assert.ok(area);
+  const choices = { mood: 'create', maxMinutes: 15, company: 'solo' } as const;
+  const pick = { id: 'coconut-ceo', title: 'Coconut CEO', summary: 'Invent a luxury product.', minutes: 10, pricePhp: 0, requiresCompanion: false, href: '/adventures/coconut-ceo?from=editorial', reason: 'Make something · 10 min · Free' };
+  const response = (card: unknown) => ({ success: true, data: { contract: 'basedare.peebear-pick-v1', kind: 'SELF_GUIDED_FREE', pick: card, hasAnother: true } });
+  const valid = readMapPeeBearPick(response(pick), area, choices);
+  assert.match(valid?.pick?.href ?? '', /^\/adventures\/coconut-ceo\?/);
+  assert.ok(valid?.pick?.href.includes('from=map'));
+  assert.doesNotMatch(valid?.pick?.href ?? '', /editorial|Unnecessary/);
+  assert.deepEqual(readMapPeeBearPick(response(null), area, choices), { pick: null, hasAnother: false });
+  for (const invalid of [
+    { ...pick, href: 'https://example.invalid/adventures/coconut-ceo' },
+    { ...pick, href: '/venues/shop' },
+    { ...pick, minutes: 30 },
+    { ...pick, requiresCompanion: true },
+    { ...pick, pricePhp: 100 },
+  ]) assert.equal(readMapPeeBearPick(response(invalid), area, choices), null);
 });

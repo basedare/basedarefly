@@ -9,17 +9,19 @@ import {
 } from "@/lib/rate-limit";
 import { isValidTimeZone } from "@/lib/tonight";
 import { discoverPublicExperiences } from "@/lib/discovery-intelligence-server";
+import { buildPeeBearPick, peeBearPickContextSchema } from "@/lib/discovery-peebear-picks";
 
-const Input = z
-  .object({
-    query: z.string().trim().min(1).max(240),
-    lat: z.number().finite().min(-85.051129).max(85.051129),
-    lng: z.number().finite().min(-180).max(180),
-    radiusKm: z.number().min(0.1).max(25),
-    areaLabel: z.string().trim().min(1).max(100),
-    timeZone: z.string().max(80).refine(isValidTimeZone).optional(),
-  })
-  .strict();
+const Area = z.object({
+  lat: z.number().finite().min(-85.051129).max(85.051129),
+  lng: z.number().finite().min(-180).max(180),
+  radiusKm: z.number().min(0.1).max(25),
+  areaLabel: z.string().trim().min(1).max(100),
+  timeZone: z.string().max(80).refine(isValidTimeZone).optional(),
+});
+const Input = z.union([
+  Area.extend({ query: z.string().trim().min(1).max(240) }).strict(),
+  Area.extend({ pick: peeBearPickContextSchema }).strict(),
+]);
 const headers = { "Cache-Control": "private, no-store" };
 export async function POST(request: NextRequest) {
   if (!sameOrigin(request))
@@ -62,7 +64,15 @@ export async function POST(request: NextRequest) {
     );
   }
   try {
-    const { query, lat, lng, radiusKm, areaLabel: label, timeZone } = input;
+    const { lat, lng, radiusKm, areaLabel: label, timeZone } = input;
+    if ("pick" in input) {
+      // Safe authored suggestions need no account or live-provider call.
+      return NextResponse.json(
+        { success: true, data: buildPeeBearPick({ lat, lng, label, timeZone }, input.pick, new Date()) },
+        { headers },
+      );
+    }
+    const { query } = input;
     return NextResponse.json(
       {
         success: true,
