@@ -18,6 +18,10 @@ export async function getPaymentReadiness() {
     if (process.env.SIMULATE_BOUNTIES !== 'false' || process.env.NEXT_PUBLIC_SIMULATE_BOUNTIES !== 'false') {
       return { ready: false, reason: 'LIVE_MODE_NOT_CONFIRMED', config };
     }
+    if (!['mainnet', 'sepolia'].includes(process.env.NEXT_PUBLIC_NETWORK ?? '') ||
+        (process.env.VERCEL_ENV === 'production' && chain.id !== 8453)) {
+      return { ready: false, reason: 'NETWORK_NOT_CONFIRMED', config };
+    }
     config.referee = getRefereeAccount(config.platform).address;
     const client = createPublicClient({ chain, transport: http(getBaseRpcUrl(), { timeout: 8000, retryCount: 1 }) });
     return { ...await checkPaymentReadiness(client, config), config };

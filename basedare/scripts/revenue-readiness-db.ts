@@ -149,14 +149,26 @@ async function main() {
   assert.equal(appealResponses.filter((r) => r.status === 200).length, 1);
   assert.ok(appealResponses.some((r) => [400, 409].includes(r.status)));
   assert.equal((await prisma.dare.findUniqueOrThrow({ where: { id: dare.id } })).appealStatus, 'PENDING');
-  await prisma.dare.update({ where: { id: dare.id }, data: { isSimulated: true } });
-  const settled = await approveDareWithPayout({ dareId: dare.id, sourceContext: 'LOCAL_DB_TEST', appealStatus: 'APPROVED' });
-  assert.equal(settled.status, 'VERIFIED'); assert.equal(settled.txHash, null);
-  assert.deepEqual(settled.payout, { totalBounty: 100, streamer: 96, house: 4, referrer: 0 });
-  await approval(dare.id);
-  assert.equal(await prisma.notification.count({ where: { type: 'DARE_VERIFIED', wallet: winnerWallet } }), 1);
+  // The claim above used a synthetic funding reference. Remove it before
+  // simulating approval; the nominal reward is not evidence of settlement.
+  await prisma.dare.update({ where: { id: dare.id }, data: { isSimulated: true, txHash: null, onChainDareId: null } });
+  const approved = await approveDareWithPayout({ dareId: dare.id, sourceContext: 'LOCAL_DB_TEST', appealStatus: 'APPROVED' });
+  assert.equal(approved.status, 'VERIFIED', 'A simulated review can approve the proof');
+  assert.equal(approved.txHash, null);
+  assert.deepEqual(approved.payout, { totalBounty: 0, streamer: 0, house: 0, referrer: 0 }, 'Simulated approval cannot report paid funds');
+  const repeated = await approval(dare.id);
+  assert.deepEqual(repeated.payout, approved.payout, 'Idempotent approval remains nonpaying');
+  const persisted = await prisma.dare.findUniqueOrThrow({ where: { id: dare.id } });
+  assert.equal(persisted.bounty, 100, 'The nominal reward remains available separately from payment');
+  assert.equal(persisted.isSimulated, true);
+  assert.equal(persisted.verifyTxHash, null);
+  assert.equal(persisted.referrerPayout, null);
+  const notices = await prisma.notification.findMany({ where: { type: 'DARE_VERIFIED', wallet: winnerWallet } });
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0]?.title, 'Dare Verified');
+  assert.match(notices[0]?.message ?? '', /No USDC was transferred/);
   assert.equal((await appeal(dare.id)).status, 400, 'Completed work cannot reopen an appeal');
-  // A stale reject must not downgrade settled money, even with a legacy blank decision.
+  // A stale reject must not downgrade verified proof, even with a legacy blank decision.
   await prisma.dare.update({ where: { id: dare.id }, data: { moderatorDecision: null } });
   await assert.rejects(moderateDareDecision({ dareId: dare.id, decision: 'REJECT', sourceContext: 'LOCAL_DB_TEST' }), /changed during review/);
   assert.equal((await prisma.dare.findUniqueOrThrow({ where: { id: dare.id } })).status, 'VERIFIED');
@@ -165,7 +177,7 @@ async function main() {
   const adminResponse = await adminAppeal(new NextRequest('http://localhost/api/admin/appeals', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-test-admin': 'yes' }, body: JSON.stringify({ dareId: review.id, decision: 'REJECTED' }) }));
   assert.equal(adminResponse.status, 200);
   assert.equal((await prisma.dare.findUniqueOrThrow({ where: { id: review.id } })).status, 'FAILED');
-  console.log('PASS: payout rejects missing consent/deadline/post; rejection -> one appeal -> simulated approval is recoverable and idempotent; late rejection cannot downgrade settlement. No chain transaction was sent.');
+  console.log('PASS: payout rejects missing consent/deadline/post; rejection -> one appeal -> simulated approval is recoverable, idempotent and explicitly nonpaying; late rejection cannot downgrade settlement. No chain transaction was sent.');
 
   const sprint = await prisma.verifiedFieldSprint.create({ data: { receiptCode: randomUUID(), campaignCode: randomUUID(), status: 'COMPLETE', buyerName: 'Test buyer', buyerQuestion: 'Is the stated service available?', areaLabel: 'Test area', freshnessWindowHours: 6, createdBy: 'test', serviceFeeConfirmedUsd: 2000, rewardPoolConfirmedUsd: 500 } });
   const cost = { sprintId: sprint.id, requestId: randomUUID(), kind: 'DELIVERY_COST' as const, amountUsd: 2200, minutes: 720, note: 'Actual delivery cost including operator labour', actor: 'test' };

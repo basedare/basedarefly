@@ -15,6 +15,7 @@ import { prisma } from '@/lib/prisma';
 import { verifyCronSecret } from '@/lib/api-auth';
 import { getPaymentReadiness } from '@/lib/payment-readiness-server';
 import { getBaseChain, getBaseRpcUrl } from '@/lib/base-chain';
+import { requireActiveReward, requireFunding, requireSettlementReceipt } from '@/lib/settlement-evidence';
 import { syncLinkedCampaignForDareState } from '@/lib/dare-approval';
 import { recordDareFounderEventSafe } from '@/lib/founder-events';
 import { getRefereeAccount } from '@/lib/referee-wallet';
@@ -27,7 +28,7 @@ const rpcUrl = getBaseRpcUrl();
 
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
 
-type RefundResultStatus = 'refunded' | 'verified' | 'failed' | 'simulated' | 'orphaned';
+type RefundResultStatus = 'refunded' | 'verified' | 'failed' | 'simulated';
 
 // Cron secret handled by verifyCronSecret (fail-closed)
 
@@ -52,9 +53,6 @@ function getServerClients() {
   return { publicClient, walletClient, account };
 }
 
-function isBountyDoesNotExistError(message: string) {
-  return message.includes('Bounty: Does not exist') || message.includes('Bounty not found on-chain');
-}
 
 // ============================================================================
 // POST /api/refund/expired - Process expired AWAITING_CLAIM dares
@@ -98,13 +96,21 @@ export async function POST(request: NextRequest) {
 
     // Process each expired dare
     for (const dare of expiredDares) {
-      let liveChecksPassed = false;
+      // Recheck the exact record before requesting a refund and before every
+      // status write. Never overwrite a concurrent claim or settlement.
+      const eligible = {
+        id: dare.id, status: 'AWAITING_CLAIM', claimDeadline: dare.claimDeadline, updatedAt: dare.updatedAt,
+        isSimulated: dare.isSimulated, txHash: dare.txHash,
+        // Prisma treats a nullable unique field as non-null outside logical filters.
+        AND: [{ onChainDareId: dare.onChainDareId }],
+      };
+      let checkedConfig: Awaited<ReturnType<typeof getPaymentReadiness>>['config'] | undefined;
       try {
         // Only an explicitly simulated record may settle without a transfer.
         // Runtime/configuration failures must never turn live escrow into a fixture.
         if (dare.isSimulated === true) {
           const refundedDare = await prisma.dare.update({
-            where: { id: dare.id },
+            where: eligible,
             data: {
               status: 'REFUNDED',
             },
@@ -142,10 +148,13 @@ export async function POST(request: NextRequest) {
           });
           continue;
         }
-        liveChecksPassed = true;
+        if (readiness.config.chainId !== activeChain.id || readiness.config.bounty.toLowerCase() !== BOUNTY_CONTRACT_ADDRESS.toLowerCase()) {
+          throw new Error('Refund configuration has changed');
+        }
 
         // Real contract mode - call refundBacker on contract
-        const { publicClient, walletClient } = getServerClients();
+        const { publicClient, walletClient, account } = getServerClients();
+        if (account.address.toLowerCase() !== readiness.config.referee.toLowerCase()) throw new Error('Refund signer unavailable');
 
         if (!dare.onChainDareId) {
           console.error(`[REFUND] Live dare ${dare.id} is missing onChainDareId — not marking refunded`);
@@ -156,6 +165,7 @@ export async function POST(request: NextRequest) {
           });
           continue;
         }
+        await requireFunding(publicClient, dare, readiness.config);
         const bountyId = BigInt(dare.onChainDareId);
 
         const bountyData = await publicClient.readContract({
@@ -177,9 +187,13 @@ export async function POST(request: NextRequest) {
               })
             : { type: 'NONE', txHash: null, blockNumber: null };
 
+          if (settlement.type !== 'NONE') {
+            await requireSettlementReceipt(publicClient, dare, readiness.config, settlement.type, settlement.txHash);
+          }
+
           if (settlement.type === 'REFUND') {
             const refundedDare = await prisma.dare.update({
-              where: { id: dare.id },
+              where: eligible,
               data: { status: 'REFUNDED' },
             });
             await syncLinkedCampaignForDareState({
@@ -210,7 +224,7 @@ export async function POST(request: NextRequest) {
 
           if (settlement.type === 'PAYOUT') {
             const verifiedDare = await prisma.dare.update({
-              where: { id: dare.id },
+              where: eligible,
               data: {
                 status: 'VERIFIED',
                 verifiedAt: new Date(),
@@ -245,41 +259,16 @@ export async function POST(request: NextRequest) {
             continue;
           }
 
-          const failedDare = await prisma.dare.update({
-            where: { id: dare.id },
-            data: {
-              status: 'FAILED',
-              appealStatus: 'NONE',
-              appealReason: 'Bounty not found on-chain during expired refund',
-            },
-          });
-          await syncLinkedCampaignForDareState({
-            dareId: dare.id,
-            status: 'FAILED',
-          });
-          await recordDareFounderEventSafe({
-            eventType: 'dare_failed',
-            source: 'refund-expired-preflight',
-            dare: failedDare,
-            status: 'FAILED',
-            metadata: {
-              simulated: false,
-              onChainDareId: dare.onChainDareId,
-              txHash: dare.txHash,
-              claimDeadline: dare.claimDeadline?.toISOString() ?? null,
-              reason: 'Bounty not found on-chain',
-            },
-          });
-
-          results.push({
-            dareId: dare.id,
-            status: 'orphaned',
-            error: 'Bounty not found on-chain; marked FAILED and removed from refund queue',
-          });
-          console.log(`[REFUND] Dare ${dare.id} — bounty not found on-chain and no settlement logs found`);
+          // Missing escrow and no indexed settlement can be temporary. Do not
+          // turn an inconclusive read into a terminal failure or cancellation.
+          results.push({ dareId: dare.id, status: 'failed', error: 'Settlement not yet confirmed; retry later.' });
           continue;
         }
 
+        requireActiveReward(dare, bountyData, 'REFUND');
+        const current = await prisma.dare.findFirst({ where: eligible, select: { id: true } });
+        if (!current) throw new Error('Refund eligibility changed');
+        checkedConfig = readiness.config;
         const txHash = await walletClient.writeContract({
           address: BOUNTY_CONTRACT_ADDRESS,
           abi: BOUNTY_ABI,
@@ -294,9 +283,11 @@ export async function POST(request: NextRequest) {
           context: `refundBacker:${dare.id}`,
         });
 
+        await requireSettlementReceipt(publicClient, dare, readiness.config, 'REFUND', txHash);
+
         // Update database
         const refundedDare = await prisma.dare.update({
-          where: { id: dare.id },
+          where: eligible,
           data: {
             status: 'REFUNDED',
           },
@@ -325,11 +316,12 @@ export async function POST(request: NextRequest) {
         });
 
         console.log(`[REFUND] Refunded dare ${dare.id}, txHash: ${txHash}`);
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
+      } catch {
+        const message = 'Live refund could not be confirmed; review required.';
         console.error(`[REFUND] Failed to refund dare ${dare.id}:`, message);
 
-        if (dare.onChainDareId && liveChecksPassed && dare.isSimulated !== true) {
+        if (dare.onChainDareId && checkedConfig && dare.isSimulated !== true) {
+          const config = checkedConfig;
           try {
             const { publicClient } = getServerClients();
             const settlement = await findBountySettlementEvent({
@@ -339,9 +331,12 @@ export async function POST(request: NextRequest) {
               fundingTxHash: dare.txHash,
             });
 
+            if (settlement.type !== 'NONE') {
+              await requireSettlementReceipt(publicClient, dare, config, settlement.type, settlement.txHash);
+            }
             if (settlement.type === 'REFUND') {
               const refundedDare = await prisma.dare.update({
-                where: { id: dare.id },
+                where: eligible,
                 data: { status: 'REFUNDED' },
               });
               await syncLinkedCampaignForDareState({
@@ -372,7 +367,7 @@ export async function POST(request: NextRequest) {
 
             if (settlement.type === 'PAYOUT') {
               const verifiedDare = await prisma.dare.update({
-                where: { id: dare.id },
+                where: eligible,
                 data: {
                   status: 'VERIFIED',
                   verifiedAt: new Date(),
@@ -406,48 +401,9 @@ export async function POST(request: NextRequest) {
               console.log(`[REFUND] Reconciled paid dare ${dare.id} from on-chain event ${settlement.txHash}`);
               continue;
             }
-          } catch (reconciliationError: unknown) {
-            const reconcileMessage =
-              reconciliationError instanceof Error ? reconciliationError.message : 'Unknown reconciliation error';
-            console.error(`[REFUND] Settlement reconciliation failed for dare ${dare.id}:`, reconcileMessage);
+          } catch {
+            console.error(`[REFUND] No confirmed reconciliation for dare ${dare.id}`);
           }
-        }
-
-        if (isBountyDoesNotExistError(message)) {
-          const failedDare = await prisma.dare.update({
-            where: { id: dare.id },
-            data: {
-              status: 'FAILED',
-              appealStatus: 'NONE',
-              appealReason: 'Bounty not found on-chain during expired refund',
-            },
-          });
-          await syncLinkedCampaignForDareState({
-            dareId: dare.id,
-            status: 'FAILED',
-          });
-          await recordDareFounderEventSafe({
-            eventType: 'dare_failed',
-            source: 'refund-expired-revert-reconcile',
-            dare: failedDare,
-            status: 'FAILED',
-            metadata: {
-              simulated: false,
-              onChainDareId: dare.onChainDareId,
-              txHash: dare.txHash,
-              claimDeadline: dare.claimDeadline?.toISOString() ?? null,
-              reason: 'Bounty not found on-chain after refundBacker revert',
-              originalError: message,
-            },
-          });
-
-          results.push({
-            dareId: dare.id,
-            status: 'orphaned',
-            error: 'Bounty not found on-chain; marked FAILED and removed from refund queue',
-          });
-          console.log(`[REFUND] Reconciled missing on-chain bounty for dare ${dare.id} after refundBacker revert`);
-          continue;
         }
 
         results.push({
@@ -461,7 +417,7 @@ export async function POST(request: NextRequest) {
     // Summary
     const refunded = results.filter((r) => r.status === 'refunded' || r.status === 'simulated').length;
     const repaired = results.filter((r) => r.status === 'verified').length;
-    const orphaned = results.filter((r) => r.status === 'orphaned').length;
+    const orphaned = 0; // Legacy response shape; unresolved records stay eligible for reconciliation.
     const failed = results.filter((r) => r.status === 'failed').length;
 
     console.log(`[REFUND] Complete - Refunded: ${refunded}, Repaired: ${repaired}, Orphaned: ${orphaned}, Failed: ${failed}`);
@@ -491,7 +447,7 @@ export async function POST(request: NextRequest) {
       results,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    const message = 'Refund worker failed; review required';
     console.error('[REFUND] Error processing expired dares:', message);
     await alertError({
       type: isDatabaseSchemaError(error) ? 'DATABASE_SCHEMA_ERROR' : 'CRON_FAILED',

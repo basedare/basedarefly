@@ -3,13 +3,13 @@ import { missionReturnPath } from '@/lib/mission-return-path';
 import { hasContentRightsAcceptance, contentSubmissionProblem } from '@/lib/content-rights-server';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createPublicClient, createWalletClient, formatEther, http, isAddress, parseEther, type Address, keccak256, toBytes } from 'viem';
+import { createPublicClient, createWalletClient, formatEther, http, parseEther, type Address, keccak256, toBytes } from 'viem';
 import { getLivepeerStream } from '@/lib/livepeer-stream';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { BOUNTY_ABI } from '@/abis/BaseDareBounty';
 import { checkRateLimit, getClientIp, RateLimiters, createRateLimitHeaders } from '@/lib/rate-limit';
-import { isBountySimulationMode } from '@/lib/bounty-mode';
+import { needsLivePayout, requireActiveReward, requireFunding, requireSettlementConfig } from '@/lib/settlement-evidence';
 import { getBaseChain, getBaseRpcUrl, isBaseMainnet } from '@/lib/base-chain';
 import { alertError, alertSentinelReviewRequired, alertVerification } from '@/lib/telegram';
 import { verifyInternalApiKey } from '@/lib/api-auth';
@@ -59,8 +59,6 @@ const rpcUrl = getBaseRpcUrl();
 
 const BOUNTY_CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_BOUNTY_CONTRACT_ADDRESS as Address;
 const LIVEPEER_API_KEY = process.env.LIVEPEER_API_KEY;
-const isContractDeployed = isAddress(BOUNTY_CONTRACT_ADDRESS);
-const FORCE_SIMULATION = isBountySimulationMode();
 
 // Fee distribution constants (matching BaseDareBountyV2)
 const STREAMER_FEE_PERCENT = 96;
@@ -173,7 +171,7 @@ async function enforceRefereeBalanceCap(
       type: 'CONTRACT_ERROR',
       error: `Referee hot wallet balance ${balanceEth} ETH exceeds ${REFEREE_MAX_BALANCE_ETH} ETH cap`,
       context: `${context} paused. Wallet: ${refereeAddress}`,
-    }).catch((err) => console.error('[TELEGRAM] Referee balance alert failed:', err));
+    }).catch(() => console.error('[TELEGRAM] Referee balance alert failed'));
   }
 
   return { allowed: false, balanceEth };
@@ -226,8 +224,8 @@ async function verifyLivepeerStream(streamId: string): Promise<StreamVerificatio
       healthy: response.stream.isHealthy !== false,
       streamName: response.stream.name,
     };
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Livepeer error';
+  } catch {
+    const message = 'Livepeer unavailable';
     console.error(`[LIVEPEER] Stream verification failed: ${message}`);
     // Don't fail entire verification if Livepeer is down - video proof is primary
     return { active: true, healthy: true, error: message };
@@ -286,7 +284,7 @@ async function validateProof(
   proofData?: { videoUrl?: string; streamId?: string; timestamp?: number }
 ): Promise<VerificationResult> {
   const videoUrl = proofData?.videoUrl || dare.videoUrl;
-  const timestamp = proofData?.timestamp || Date.now();
+  const timestamp = proofData?.timestamp ?? Date.now();
 
   // Generate unique proof hash from content
   const proofInput = `${dare.id}:${videoUrl || ''}:${timestamp}`;
@@ -309,7 +307,7 @@ async function validateProof(
   // VALIDATION STEP 2: Check proof URL is from trusted source
   // -------------------------------------------------------------------------
   if (!isValidProofUrl(videoUrl)) {
-    console.log(`[VERIFY] Invalid proof URL format: ${videoUrl.substring(0, 50)}...`);
+    console.log('[VERIFY] Invalid proof URL format');
     return {
       success: false,
       confidence: 0.1,
@@ -347,11 +345,11 @@ async function validateProof(
   // -------------------------------------------------------------------------
   const proofAge = Date.now() - timestamp;
   const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
-  if (proofAge > maxAge) {
+  if (proofAge < -60_000 || proofAge > maxAge) {
     return {
       success: false,
       confidence: 0.3,
-      reason: 'Proof is too old. Submit evidence within 7 days of dare creation.',
+      reason: 'Proof timing is invalid. Submit recent evidence with an accurate timestamp.',
       proofHash,
       requiresManualReview: false,
     };
@@ -502,9 +500,8 @@ async function markProofPendingPayoutFallback({
       body: `${actorLabel} cleared "${queuedDare.title}". Payout is queued for retry.`,
       href: `/dare/${queuedDare.shortId || queuedDare.id}`,
       tone: 'gold',
-    }).catch((receiptError) => {
-      const receiptMessage = receiptError instanceof Error ? receiptError.message : 'Unknown receipt error';
-      console.error('[VERIFY_PROOF] Payout receipt failed:', receiptMessage);
+    }).catch(() => {
+      console.error('[VERIFY_PROOF] Payout receipt failed');
       return null;
     });
   }
@@ -926,7 +923,7 @@ export async function POST(req: NextRequest) {
         // never re-evaluate this media using a retry's new GPS/timestamp.
         return respondWithCurrentDareOutcome(dareId);
       } else {
-        console.error('[LEDGER] atomic proof-attempt transition failed:', ledgerErr);
+        console.error('[LEDGER] atomic proof-attempt transition failed');
         return NextResponse.json(
           { success: false, error: 'Proof state is temporarily unavailable. Please retry.', code: 'LEDGER_UNAVAILABLE' },
           { status: 503 }
@@ -941,8 +938,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (routeOutcome === 'REJECT') {
-      await syncLinkedCampaignForDareState({ dareId, status: 'FAILED' }).catch((err) =>
-        console.error('[CAMPAIGN] out-of-radius reject sync failed:', err),
+      await syncLinkedCampaignForDareState({ dareId, status: 'FAILED' }).catch(() =>
+        console.error('[CAMPAIGN] out-of-radius reject sync failed'),
       );
       await createWalletNotification({ wallet: dare.claimedBy || dare.targetWalletAddress, type: 'DARE_FAILED', title: 'Location evidence needs review', message: `The location evidence for "${dare.title}" was rejected. Open the mission to submit an appeal.`, link: missionReturnPath(dare), pushTopic: 'wallet' });
       return NextResponse.json(
@@ -1001,9 +998,8 @@ export async function POST(req: NextRequest) {
             : `${actorLabel} submitted proof for "${queuedDare.title}" and entered referee review.`,
           href: `/dare/${queuedDare.shortId || queuedDare.id}`,
           tone: 'violet',
-        }).catch((receiptError) => {
-          const receiptMessage = receiptError instanceof Error ? receiptError.message : 'Unknown receipt error';
-          console.error('[VERIFY_PROOF] Review receipt failed:', receiptMessage);
+        }).catch(() => {
+          console.error('[VERIFY_PROOF] Review receipt failed');
           return null;
         });
       }
@@ -1032,10 +1028,10 @@ export async function POST(req: NextRequest) {
           shortId: dare.shortId || dareId,
           title: dare.title,
           qrCheckLabel: 'PENDING',
-        }).catch((err) => console.error('[TELEGRAM] Sentinel review alert failed:', err));
+        }).catch(() => console.error('[TELEGRAM] Sentinel review alert failed'));
 
-        await checkAndSendSentinelQueueAlert().catch((err) =>
-          console.error('[SENTINEL_QUEUE] Threshold alert failed:', err)
+        await checkAndSendSentinelQueueAlert().catch(() =>
+          console.error('[SENTINEL_QUEUE] Threshold alert failed')
         );
       } else {
         alertVerification({
@@ -1047,7 +1043,7 @@ export async function POST(req: NextRequest) {
           bounty: dare.bounty,
           proofUrl: dare.videoUrl,
           confidence: Math.round(verification.confidence * 100),
-        }).catch(err => console.error('[TELEGRAM] Manual review alert failed:', err));
+        }).catch(() => console.error('[TELEGRAM] Manual review alert failed'));
       }
 
       return NextResponse.json({
@@ -1093,7 +1089,7 @@ export async function POST(req: NextRequest) {
       });
 
       // Calculate fee splits
-      const totalBounty = dare.bounty;
+      const totalBounty = needsLivePayout(dare) ? dare.bounty : 0;
       const streamerPayout = (totalBounty * STREAMER_FEE_PERCENT) / 100;
       const houseFee = (totalBounty * HOUSE_FEE_PERCENT) / 100;
       const referrerFee = dare.referrerAddress ? (totalBounty * REFERRER_FEE_PERCENT) / 100 : 0;
@@ -1101,10 +1097,11 @@ export async function POST(req: NextRequest) {
       console.log(`[PAYOUT] Fee split - Streamer: $${streamerPayout}, House: $${houseFee}, Referrer: $${referrerFee}`);
 
       try {
-        if (isContractDeployed && !dare.isSimulated && !FORCE_SIMULATION) {
-          // Real contract call
+        if (needsLivePayout(dare)) {
+          const config = await requireSettlementConfig(BOUNTY_CONTRACT_ADDRESS, activeChain.id);
           const { publicClient, walletClient, account } = getRefereeClient();
 
+          if (account.address.toLowerCase() !== config.referee.toLowerCase()) throw new Error('Payout signer unavailable');
           const balanceCheck = await enforceRefereeBalanceCap(
             publicClient,
             account.address,
@@ -1141,6 +1138,11 @@ export async function POST(req: NextRequest) {
             }
             const onChainDareId = BigInt(dare.onChainDareId);
 
+            await requireFunding(publicClient, dare, config);
+            const reward = await publicClient.readContract({
+              address: BOUNTY_CONTRACT_ADDRESS, abi: BOUNTY_ABI, functionName: 'bounties', args: [onChainDareId],
+            });
+            requireActiveReward(dare, reward, 'PAYOUT');
             const hash = await walletClient.writeContract({
               address: BOUNTY_CONTRACT_ADDRESS,
               abi: BOUNTY_ABI,
@@ -1156,10 +1158,9 @@ export async function POST(req: NextRequest) {
             txHash = hash;
             blockNumber = receipt.blockNumber.toString();
 
-            console.log(`[AUDIT] Payout executed - txHash: ${txHash}`);
-          } catch (contractError: unknown) {
-            const contractMsg = contractError instanceof Error ? contractError.message : 'Contract call failed';
-            console.error(`[REFEREE] Contract payout failed: ${contractMsg}`);
+            console.log(`[AUDIT] Receipt received; checking settlement - txHash: ${txHash}`);
+          } catch {
+            console.error('[REFEREE] Live payout not confirmed');
             // On-chain failed — mark as PENDING_PAYOUT so it can be retried
             const fallbackQueued = await markProofPendingPayoutFallback({
               dareId,
@@ -1183,12 +1184,7 @@ export async function POST(req: NextRequest) {
             });
           }
         } else {
-          console.log(`[REFEREE] Simulated mode - skipping on-chain payout`);
-        }
-
-        // Log referrer payout for tracking
-        if (dare.referrerAddress) {
-          console.log(`[REFERRAL] Referrer ${dare.referrerTag || 'direct-address'} (${dare.referrerAddress}) earns $${referrerFee} (0% of $${totalBounty})`);
+          console.log(`[REFEREE] Simulation or free community submission; no payout`);
         }
 
         await finalizeVerifiedDare({
@@ -1204,10 +1200,8 @@ export async function POST(req: NextRequest) {
             ? `Your proof for "${dare.title}" was approved. This Community Spark is now part of the local grid memory.`
             : `Your proof for "${dare.title}" was approved. ${streamerPayout.toFixed(2)} USDC has been sent to your wallet.`,
         });
-      } catch (successPathError: unknown) {
-        const successPathMessage =
-          successPathError instanceof Error ? successPathError.message : 'Unknown settlement error';
-        console.error(`[REFEREE] Post-verification settlement fallback for ${dareId}: ${successPathMessage}`);
+      } catch {
+        console.error(`[REFEREE] Settlement remains pending for ${dareId}`);
 
         const fallbackQueued = await markProofPendingPayoutFallback({
           dareId,
@@ -1248,7 +1242,7 @@ export async function POST(req: NextRequest) {
           payout: {
             txHash,
             blockNumber,
-            simulated: dare.isSimulated || !isContractDeployed || FORCE_SIMULATION,
+            simulated: dare.isSimulated === true,
             splits: {
               streamer: streamerPayout,
               house: houseFee,
@@ -1308,7 +1302,7 @@ export async function POST(req: NextRequest) {
         streamerTag: dare.streamerHandle,
         result: 'FAILED',
         confidence: Math.round(verification.confidence * 100),
-      }).catch(err => console.error('[TELEGRAM] Verification alert failed:', err));
+      }).catch(() => console.error('[TELEGRAM] Verification alert failed'));
 
       return NextResponse.json({
         success: true, // Request succeeded, but verification failed
@@ -1325,9 +1319,8 @@ export async function POST(req: NextRequest) {
         },
       });
     }
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error('[ERROR] Verification failed:', message);
+  } catch {
+    console.error('[ERROR] Verification failed');
     return NextResponse.json(
       { success: false, error: 'Verification failed due to an internal error' },
       { status: 500 }
@@ -1446,9 +1439,8 @@ export async function PUT(req: NextRequest) {
         message: 'Appeal submitted. A human reviewer will check within 24-48 hours.',
       },
     });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error('[ERROR] Appeal submission failed:', message);
+  } catch {
+    console.error('[ERROR] Appeal submission failed');
     return NextResponse.json(
       { success: false, error: 'Appeal submission failed due to an internal error' },
       { status: 500 }

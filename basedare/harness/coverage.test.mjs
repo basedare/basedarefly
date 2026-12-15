@@ -55,3 +55,35 @@ test('actual Git comparison includes tracked edits, deletions and new code; cont
     assert.throws(()=>sourceFingerprint(root,['../secret.ts']),/outside/);
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
 });
+test('only exact settlement source paths select payout and refund safety regressions', () => {
+  const payoutPaths = [
+    'app/api/cron/retry-payouts/route.ts',
+    'app/api/refund/expired/route.ts',
+    'app/api/verify-proof/route.ts',
+    'lib/dare-approval.ts',
+    'lib/payment-readiness-server.ts',
+    'lib/payment-readiness.ts',
+    'lib/settlement-evidence.ts',
+    'scripts/settlement-fixture.ts',
+  ];
+  for (const file of payoutPaths) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['payout-safety'], file);
+    assert.deepEqual(plan.scripts, ['test:payout-safety', 'test:refund-safety'], file);
+    assert.throws(() => planChangedChecks([file], {}), /missing or empty/);
+  }
+  const unmapped = ['app/api/verify-proof/extra/route.ts', 'lib/payment-readiness-extra.ts', 'scripts/settlement-fixture-extra.ts'];
+  const plan = planChangedChecks(unmapped, suites);
+  assert.equal(plan.passed, false);
+  assert.deepEqual(plan.uncovered, [...unmapped].sort());
+  assert.deepEqual(plan.scripts, []);
+});
+test('the buyer revenue DB integration test selects its registered disposable regression', () => {
+  const plan = planChangedChecks(['scripts/revenue-readiness-db.ts'], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['business']);
+  assert.ok(plan.scripts.includes('test:revenue:db'));
+  const unmatched = planChangedChecks(['scripts/revenue-readiness-db-extra.ts'], suites);
+  assert.equal(unmatched.passed, false);
+});

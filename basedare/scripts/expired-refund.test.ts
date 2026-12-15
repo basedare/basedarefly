@@ -5,24 +5,22 @@ import { NextRequest } from 'next/server';
 
 const Module = require('node:module');
 const originalLoad = Module._load;
-const bounty = '0x1111111111111111111111111111111111111111';
-const platform = '0x2222222222222222222222222222222222222222';
-const referee = '0x3333333333333333333333333333333333333333';
-const usdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
-const hash = `0x${'1'.repeat(64)}`;
+import { backer, creator, bounty, platform, referee, hash, usdc, fundingHash, receipt } from './settlement-fixture';
 type Row = {
+  bounty: number; stakerAddress: string; claimedBy: string | null; targetWalletAddress: string | null; tag: string | null;
   id: string; status: string; isSimulated: boolean; onChainDareId: string | null;
   claimDeadline: Date; txHash: string;
 };
 function row(id = 'live', isSimulated = false): Row {
-  return { id, status: 'AWAITING_CLAIM', isSimulated, onChainDareId: '7', claimDeadline: new Date(Date.now() - 60_000), txHash: hash };
+  return { id, status: 'AWAITING_CLAIM', isSimulated, onChainDareId: '7', claimDeadline: new Date(Date.now() - 60_000), txHash: fundingHash,
+    bounty: 5, stakerAddress: backer, claimedBy: null, targetWalletAddress: creator, tag: null };
 }
 function fixture() {
   return {
     rows: [row()], updates: [] as string[], events: [] as Array<{ metadata: { simulated: boolean } }>,
     queries: 0, walletClients: 0, writes: 0, receipts: 0, codeReads: 0, alerts: 0,
     chain: 8453, code: '0x1234' as string | undefined, gas: BigInt(1), offline: false,
-    missingKey: false, receiptFails: false, settlement: 'NONE',
+    missingKey: false, stale: false, receiptFails: false, empty: false, invalidRefund: false, settlement: 'NONE',
     values: {} as Record<string, unknown>, afterUpdate: () => {},
   };
 }
@@ -38,13 +36,18 @@ function reset() {
 }
 reset();
 const client = {
+  getTransactionReceipt: async ({ hash: tx }: { hash: string }) => {
+    const result = receipt(tx === fundingHash ? 'FUNDING' : 'REFUND');
+    if (tx !== fundingHash && state.invalidRefund) result.logs.shift();
+    return result;
+  },
   getChainId: async () => { if (state.offline) throw Error('offline fixture'); return state.chain; },
   getBytecode: async () => { state.codeReads++; return state.code; },
   getBalance: async () => state.gas,
   readContract: async ({ functionName }: { functionName: string }) => {
-    if (functionName === 'bounties') return [BigInt(5_000_000), platform, referee, 'fixture', false];
+    if (functionName === 'bounties') return [BigInt(state.empty ? 0 : 5_000_000), creator, referee, backer, false];
     const values: Record<string, unknown> = {
-      USDC: usdc, PLATFORM_WALLET: platform, AI_REFEREE_ADDRESS: referee,
+      owner: '0x6666666666666666666666666666666666666666', USDC: usdc, PLATFORM_WALLET: platform, AI_REFEREE_ADDRESS: referee,
       platformFeePercent: BigInt(4), referralFeePercent: BigInt(0), totalFeePercent: BigInt(4), decimals: 6,
       ...state.values,
     };
@@ -53,6 +56,7 @@ const client = {
 };
 Module._load = function(this: unknown, name: string, ...args: unknown[]) {
   if (name === '@/lib/prisma') return { prisma: { dare: {
+    findFirst: async () => state.stale ? null : state.rows[0],
     findMany: async (input: { where: { status: string; claimDeadline: { lt: Date } }; take: number }) => {
       state.queries++;
       assert.equal(input.where.status, 'AWAITING_CLAIM');
@@ -195,6 +199,30 @@ test('expired refunds preserve live funds when configuration or settlement is un
     assert.equal(state.rows[0].status, 'REFUNDED');
     assert.equal(state.events[0].metadata.simulated, false);
   });
+  await t.test('missing escrow without a receipt is not terminal', async () => {
+    reset(); state.empty = true;
+    const body = await (await POST(request())).json();
+    assert.equal(body.failed, 1); assert.equal(body.refunded, 0);
+    assert.equal(state.updates.length, 0); assert.equal(state.writes, 0);
+  });
+  await t.test('stale refund selection rechecks eligibility before signing', async () => {
+    reset(); state.stale = true;
+    const body = await (await POST(request())).json();
+    assert.equal(body.failed, 1); assert.equal(state.updates.length, 0); assert.equal(state.writes, 0);
+  });
+  await t.test('payer mismatch holds before refund', async () => {
+    reset(); state.rows[0].stakerAddress = creator;
+    const body = await (await POST(request())).json();
+    assert.equal(body.failed, 1); assert.equal(state.updates.length, 0); assert.equal(state.writes, 0);
+  });
+  for (const empty of [true, false]) {
+    await t.test('a refund event without a token transfer cannot settle: empty=' + empty, async () => {
+      reset(); state.empty = empty; state.settlement = 'REFUND'; state.invalidRefund = true;
+      const body = await (await POST(request())).json();
+      assert.equal(body.failed, 1); assert.equal(body.refunded, 0);
+      assert.equal(state.events.length, 0); assert.equal(state.updates.length, 0);
+    });
+  }
   await t.test('readiness is refreshed for each live row', async () => {
     reset(); state.rows = [row('first'), row('second')];
     state.afterUpdate = () => { state.code = '0x'; };
