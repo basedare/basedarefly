@@ -100,7 +100,9 @@ export async function POST(request: NextRequest) {
       // status write. Never overwrite a concurrent claim or settlement.
       const eligible = {
         id: dare.id, status: 'AWAITING_CLAIM', claimDeadline: dare.claimDeadline, updatedAt: dare.updatedAt,
-        isSimulated: dare.isSimulated, onChainDareId: dare.onChainDareId, txHash: dare.txHash,
+        isSimulated: dare.isSimulated, txHash: dare.txHash,
+        // Prisma treats a nullable unique field as non-null outside logical filters.
+        AND: [{ onChainDareId: dare.onChainDareId }],
       };
       let checkedConfig: Awaited<ReturnType<typeof getPaymentReadiness>>['config'] | undefined;
       try {
