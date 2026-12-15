@@ -134,6 +134,8 @@ import type { VenueLegend, VenueMemorySummary, VenueProfileSummary, VenueSession
 import { buildVenueActivationIntakeHref, buildVenueChallengeCreateHref } from '@/lib/venue-launch';
 import ProofReel from '@/components/maps/ProofReel';
 import MapLegend from '@/components/maps/MapLegend';
+import { BOAT_CREW_SPRITE, MAP_RELIC_GLYPH } from '@/components/maps/map-symbols';
+import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID } from '@/components/maps/night-atlas-style';
 import ProofMomentSheet from '@/components/maps/ProofMomentSheet';
 import MeetupComposerSheet from '@/components/maps/MeetupComposerSheet';
 import LayerReelBar from '@/components/maps/LayerReelBar';
@@ -1606,13 +1608,15 @@ function buildFootprintLineCollection({
 }
 
 function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
-  const layers = map.getStyle().layers ?? [];
+  const style = map.getStyle();
+  const layers = style.layers ?? [];
   const muted = preset === 'noir';
 
   layers.forEach((layer) => {
+    if (layer.id === NIGHT_ATLAS_COAST_ID) return;
     try {
       if (layer.type === 'background') {
-        map.setPaintProperty(layer.id, 'background-color', muted ? '#101218' : '#11111d');
+        map.setPaintProperty(layer.id, 'background-color', muted ? '#101218' : '#18162b');
         return;
       }
 
@@ -1620,14 +1624,14 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
 
       if (layer.type === 'fill') {
         if (layerId.includes('water')) {
-          map.setPaintProperty(layer.id, 'fill-color', muted ? '#080e17' : '#07172a');
+          map.setPaintProperty(layer.id, 'fill-color', muted ? '#080e17' : '#051726');
           map.setPaintProperty(layer.id, 'fill-opacity', muted ? 0.82 : 1);
-          map.setPaintProperty(layer.id, 'fill-outline-color', muted ? '#26303d' : 'rgba(92,199,205,0.38)');
+          map.setPaintProperty(layer.id, 'fill-outline-color', muted ? '#26303d' : 'rgba(120,231,235,0.48)');
           return;
         }
 
         if (layerId.includes('park') || layerId.includes('landcover') || layerId.includes('wood')) {
-          map.setPaintProperty(layer.id, 'fill-color', muted ? '#19201f' : '#152b32');
+          map.setPaintProperty(layer.id, 'fill-color', muted ? '#19201f' : '#1a2b42');
           map.setPaintProperty(layer.id, 'fill-opacity', muted ? 0.44 : 0.68);
           return;
         }
@@ -1638,19 +1642,19 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
           layerId.includes('commercial') ||
           layerId.includes('industrial')
         ) {
-          map.setPaintProperty(layer.id, 'fill-color', muted ? '#1b1e27' : '#292137');
+          map.setPaintProperty(layer.id, 'fill-color', muted ? '#1b1e27' : '#2c2443');
           map.setPaintProperty(layer.id, 'fill-opacity', muted ? 0.58 : 0.78);
           return;
         }
 
-        map.setPaintProperty(layer.id, 'fill-color', muted ? '#171a22' : '#1b1c2d');
+        map.setPaintProperty(layer.id, 'fill-color', muted ? '#171a22' : layerId === 'building' ? '#4b4060' : '#201c36');
         map.setPaintProperty(layer.id, 'fill-opacity', muted ? 0.58 : 0.74);
       }
 
       // Liberty's own 3D buildings ship light gray — pull them into the dark
       // cyber palette so the pitched view reads night city, not daylight CAD.
       if (layer.type === 'fill-extrusion') {
-        map.setPaintProperty(layer.id, 'fill-extrusion-color', muted ? '#14161f' : '#32233e');
+        map.setPaintProperty(layer.id, 'fill-extrusion-color', muted ? '#14161f' : '#57406f');
         map.setPaintProperty(layer.id, 'fill-extrusion-opacity', 0.92);
         map.setPaintProperty(layer.id, 'fill-extrusion-vertical-gradient', true);
       }
@@ -1667,15 +1671,14 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
           return;
         }
 
-        // Recolor the existing vector strokes: violet ink edges and mint
-        // arterial cores. No extra road geometry or animated glow layers.
+        // Keep native road geometry and legible routes. The water carries the teal accent.
         const isCasing = layerId.includes('casing') || layerId.endsWith('_case');
         const isBoundary = layerId.includes('boundary');
         const isArterial =
           layerId.includes('major') || layerId.includes('primary') || layerId.includes('motorway');
-        const roadColor = muted ? '#505260' : '#a58acb';
-        const arterialColor = muted ? '#68666b' : '#86ddd2';
-        const edgeColor = muted ? '#343642' : '#694783';
+        const roadColor = muted ? '#505260' : '#b198d3';
+        const arterialColor = muted ? '#68666b' : '#e4ccff';
+        const edgeColor = muted ? '#343642' : '#6f5a8f';
         map.setPaintProperty(layer.id, 'line-color', isCasing || isBoundary ? edgeColor : isArterial ? arterialColor : roadColor);
         map.setPaintProperty(layer.id, 'line-opacity', muted ? 0.48 : isBoundary ? 0.28 : isCasing ? 0.55 : isArterial ? 0.8 : 0.6);
       }
@@ -1697,6 +1700,20 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
       // Some OpenFreeMap layers intentionally omit paint properties; skip those safely.
     }
   });
+
+  // Only classic gets the accent; keep Noir muted and the layer unique across preset switches.
+  try {
+    const coast = getNightAtlasCoast(style, preset);
+    if (coast) {
+      if (map.getLayer(NIGHT_ATLAS_COAST_ID)) {
+        map.setLayoutProperty(NIGHT_ATLAS_COAST_ID, 'visibility', muted ? 'none' : 'visible');
+      } else if (!muted) {
+        addMapLibreLayer(map, coast.layer, coast.beforeId);
+      }
+    }
+  } catch {
+    // A fallback basemap may not support the Liberty ocean source; keep the map usable.
+  }
 }
 
 function ensureMapLibreSource(map: MapLibreMap, sourceId: string, data: FeatureCollection<Point | Polygon | LineString>) {
@@ -3100,7 +3117,7 @@ function createBoatCrewMarkerHtml(crew: BoatCrewSummary) {
             <path class="boat-crew-map-wave boat-crew-map-wave--front" d="M5 13C12 9 20 9 27 13s15 4 22 0 10-4 14-1" />
           </svg>
         </span>
-        <img src="/assets/map/graffiti-v1/banca-boat.webp" alt="" draggable="false" />
+        <img src="${BOAT_CREW_SPRITE}" alt="" draggable="false" />
       </span>
       <span class="boat-crew-map-departure">${departureLabel}</span>
     </div>
@@ -3185,16 +3202,7 @@ function createPeebearMarkerHtml({
     approvedCount,
   });
   const showRipple = !compact && (active || relicSignal.actionable);
-  const signalGlyph =
-    relicSignal.kind === 'spark'
-      ? '✦'
-      : relicSignal.kind === 'dare'
-        ? 'ϟ'
-        : relicSignal.kind === 'crew'
-          ? '••'
-          : relicSignal.kind === 'event'
-            ? '▦'
-            : '';
+  const signalGlyph = MAP_RELIC_GLYPH[relicSignal.kind];
   const venueLabel = getMarkerVenueLabel(venueName);
   const safeVenueLabel = venueLabel ? escapeMarkerAttribute(venueLabel) : null;
   const safeVenueTitle = venueName ? escapeMarkerAttribute(venueName) : null;
@@ -3219,6 +3227,7 @@ function createPeebearMarkerHtml({
       ${showRipple ? `<span class="peebear-ripple peebear-ripple--${visualState === 'pending' ? 'pending' : pulse}"></span>` : ''}
       ${relicSignal.label && !compact ? `<span class="relic-signal-tab relic-signal-tab--${relicSignal.kind}"><span class="relic-signal-emblem" aria-hidden="true">${signalGlyph}</span><span class="relic-signal-copy">${escapeMarkerAttribute(relicSignal.label)}</span></span>` : ''}
       ${relicSignal.kind === 'update' ? '<span class="relic-update-pulse" title="Recent verified update" aria-hidden="true"></span>' : ''}
+      ${active ? '<span class="atlas-select-anchor" aria-hidden="true"></span>' : ''}
       <span class="adventure-place-object adventure-place-object--${visualState} relic-category-object--${adventureSprite}" aria-hidden="true">
         <span class="adventure-sprite adventure-sprite--${adventureSprite}"></span>
       </span>
@@ -11486,22 +11495,6 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                   })}
                 </div>
                 )}
-                {/* Legend shows on mobile too — pin colors are the trust
-                    vocabulary and phones are where the map actually gets used. */}
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-white/10 bg-black/45 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur md:justify-start md:py-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[linear-gradient(180deg,#fff0a8,#f5c518)]" aria-hidden="true" />
-                    Verified dare
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-300/60 bg-slate-800/80" aria-hidden="true" />
-                    Free meetup
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-cyan-300/70" aria-hidden="true" />
-                    Happening now
-                  </span>
-                </div>
               </div>
             ) : null}
 
@@ -16565,6 +16558,16 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
           filter: none;
         }
 
+        .basedare-maplibre-map[data-map-preset='classic'] .maplibre-depth-vignette {
+          background:
+            radial-gradient(ellipse 82% 73% at 53% 45%, transparent 44%, rgba(4, 4, 19, 0.38) 100%),
+            linear-gradient(180deg, rgba(22, 14, 42, 0.24), transparent 30%, transparent 76%, rgba(4, 6, 18, 0.26));
+        }
+
+        .basedare-maplibre-map[data-map-preset='classic'] .place-panel-popup:not(.place-panel-popup--save-spot) {
+          border-top-color: rgba(255, 218, 137, 0.43);
+        }
+
         .maplibre-depth-vignette {
           background:
             radial-gradient(ellipse 78% 60% at 50% 36%, transparent 0%, rgba(6, 4, 18, 0.1) 58%, rgba(0, 0, 0, 0.42) 100%),
@@ -17333,62 +17336,6 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
           .basedare-maplibre-map :global(.adventure-rumor-marker .adventure-sprite) {
             transform: translateY(-3px) scale(1.08);
           }
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--flag) {
-          background-image: url('/assets/map/graffiti-v1/flag.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--beer) {
-          background-image: url('/assets/map/graffiti-v1/beer.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--wine) {
-          background-image: url('/assets/map/graffiti-v1/wine.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--surf) {
-          background-image: url('/assets/map/graffiti-v1/surf.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--palm) {
-          background-image: url('/assets/map/graffiti-v1/palm.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--cafe) {
-          background-image: url('/assets/map/graffiti-v1/cafe.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--fitness) {
-          background-image: url('/assets/map/graffiti-v1/fitness.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--rental) {
-          background-image: url('/assets/map/graffiti-v1/rental.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--wellness) {
-          background-image: url('/assets/map/graffiti-v1/wellness.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--fitness) {
-          background-image: url('/assets/map/graffiti-v1/fitness.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--rental) {
-          background-image: url('/assets/map/graffiti-v1/rental.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--wellness) {
-          background-image: url('/assets/map/graffiti-v1/wellness.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--gathering) {
-          background-image: url('/assets/map/graffiti-v1/gathering.webp');
-        }
-
-        .basedare-maplibre-map :global(.adventure-sprite--rumor) {
-          background-image: url('/assets/map/graffiti-v1/rumor.webp');
         }
 
         .basedare-maplibre-map :global(.adventure-sprite--rumor-mini) {
@@ -19687,6 +19634,12 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
         .basedare-maplibre-map :global(.peebear-marker.is-active .adventure-place-object) {
           transform: translateX(-50%) translateY(-9px);
           scale: 1.08;
+        }
+
+        .basedare-maplibre-map[data-map-preset='classic']
+          :global(.peebear-marker.is-active .adventure-place-object) {
+          transform: translateX(-50%) translateY(-13px);
+          scale: 1.13;
         }
 
         .basedare-maplibre-map :global(.peebear-marker .peebear-ripple),

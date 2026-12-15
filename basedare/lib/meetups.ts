@@ -109,7 +109,7 @@ export function meetupPassesLayerFilter(
   }
 }
 
-const MEETUP_TYPE_GLYPH: Record<MeetupType, string> = {
+export const MEETUP_TYPE_GLYPH: Record<MeetupType, string> = {
   surf: '🏄',
   skate: '🛹',
   sunset: '🌅',

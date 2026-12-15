@@ -10,7 +10,7 @@ const rules = [
   [/^(lib\/(account-access|takeoff-|participation-scorecard|moment-release|retention-email)|components\/(RecoverableAccount|admin\/(TakeoffPanel|RetentionStatus)|adventures\/ShareAdventure)|app\/(admin\/founder-scoreboard|api\/admin\/takeoff|api\/growth\/participation|api\/adventure-submissions)|scripts\/takeoff-db-check|scripts\/run-adventure-sharing-db|tsconfig\.test\.json)/, ['takeoff', 'social', 'safety']],
   [/^(app\/api\/(brands|campaigns)|app\/brands\/|lib\/(buyer-workspace|campaign-|business-|financial-canon)|scripts\/(run-|render-)?buyer-workspace)/, ['buyer', 'business']],
   [/^lib\/wallet-action-auth/, ['buyer', 'safety', 'social']],
-  [/^(components\/maps\/|app\/map\/|lib\/(discovery|recommendation|map-entry)|components\/discovery\/)/, ['discovery']],
+  [/^(components\/maps\/|app\/map\/|lib\/(discovery|recommendation|map-entry|meetups\.ts$)|components\/discovery\/)/, ['discovery']],
   [/^(app\/(dashboard|creator|community|moments)\/|components\/(social|ui\/Notification|adventures\/(MomentMedia|WeeklySpotlight|SharedAdventures)\.tsx)|lib\/(social|creator|community|moment))/, ['social']],
   [/^(lib\/contribution|app\/api\/(admin\/)?contribution|components\/contributions|app\/island-trials\/seasons)/, ['recognition']],
   [/^(lib\/discovery-qr|app\/go\/|app\/api\/discovery-qr)/, ['qr']],
