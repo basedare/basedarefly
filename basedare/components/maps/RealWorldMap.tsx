@@ -135,6 +135,9 @@ import { buildVenueActivationIntakeHref, buildVenueChallengeCreateHref } from '@
 import ProofReel from '@/components/maps/ProofReel';
 import MapLegend from '@/components/maps/MapLegend';
 import MapFreeAdventures from '@/components/maps/MapFreeAdventures';
+import { AtlasPlaceChallenge } from '@/components/maps/AtlasPlaceChallenge';
+import { sampleAtlasDeadline } from '@/components/maps/atlas-challenge-clock';
+import type { ChallengeDeadline } from '@/lib/discovery-challenge-window';
 import { BOAT_CREW_SPRITE, MAP_RELIC_GLYPH } from '@/components/maps/map-symbols';
 import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID, NIGHT_ATLAS_COAST_HALO_ID } from '@/components/maps/night-atlas-style';
 import { NIGHT_ATLAS_RETICLE } from '@/components/maps/atlas-selection';
@@ -440,6 +443,8 @@ type NearbyDare = {
   playAccessReason: string | null;
   playerDistanceDisplay: string | null;
   expiresAt: string | null;
+  deadline?: ChallengeDeadline | null;
+  hasVerifiedChallengeWindow?: boolean;
   createdAt: string;
   streamerHandle: string | null;
   isOpenBounty: boolean;
@@ -4713,15 +4718,20 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
         url.searchParams.set('viewerLng', String(userLocation.longitude));
       }
 
+      const sentAt = performance.now();
       const response = await fetch(url.toString(), { signal: controller.signal });
       const payload = (await response.json()) as NearbyDaresResponse;
+      const receivedAt = performance.now();
 
       if (!response.ok || !payload.success || !payload.data?.dares) {
         throw new Error('Failed to load nearby dares');
       }
 
       if (requestId === nearbyDareFetchIdRef.current) {
-        setNearbyDares(payload.data.dares);
+        setNearbyDares(payload.data.dares.map((dare) => ({
+          ...dare,
+          hasVerifiedChallengeWindow: Boolean(sampleAtlasDeadline(dare.deadline, response.headers, sentAt, receivedAt)),
+        })));
         nearbyDareFetchCacheRef.current = { key: requestKey, fetchedAt: Date.now() };
       }
     } catch (error) {
@@ -11039,6 +11049,10 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
     timeZone: recommendationTimeZone ?? (withinDiscoveryArea ? discoveryArea.timeZone : undefined),
   };
   const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
+  const atlasPlaceChallenge = selectedPlace?.slug && selectedPlace.placeId && !selectedPlaceIsPrivateSpot
+    ? nearbyDares.find((dare) => dare.venueSlug === selectedPlace.slug && dare.isCommunitySpark === true
+      && dare.status === 'PENDING' && dare.shortId && dare.hasVerifiedChallengeWindow === true)
+    : null;
   const atlasSelectedSprite = selectedPlace ? getAdventurePlaceSprite({
     categories: selectedPlace.categories, venueName: selectedPlace.name, venueSlug: selectedPlace.slug,
     challengeLiveCount: selectedPlace.activeDareCount ?? 0,
@@ -12178,6 +12192,12 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                     description={selectedPlace.description}
                     address={selectedPlace.address}
                     detailsHref={selectedVenueHref}
+                    challengePreview={atlasPlaceChallenge?.shortId && selectedPlace.slug ? (
+                      <AtlasPlaceChallenge key={atlasPlaceChallenge.id} latitude={selectedPlace.latitude}
+                        longitude={selectedPlace.longitude} timeZone={selectedPlace.timezone}
+                        challenge={{ id: atlasPlaceChallenge.id, shortId: atlasPlaceChallenge.shortId,
+                          title: atlasPlaceChallenge.title, venueSlug: selectedPlace.slug }} />
+                    ) : undefined}
                     onClose={closeSelectedPlace}
                     onZoom={zoomAtlasSelection}
                     onDetails={() => { triggerHaptic('selection'); setSelectedPlacePanelExpanded(true); }}

@@ -21,7 +21,7 @@ export const CHAOS_QUESTS: ActivitySuggestion[] = [
     result: 'I scored the smallest drama',
   },
   {
-    id: 'main-character-entrance', collection: 'Chaos Quests', category: 'Social Chaos', moods: ['create'], minutes: 10, company: 'A willing friend',
+    id: 'main-character-entrance', collection: 'Chaos Quests', category: 'Social Chaos', moods: ['create'], minutes: 10, company: 'A willing friend', requiresCompanion: true,
     title: 'Main Character Entrance', hook: 'You’re not walking in. You’re arriving in the final scene.',
     summary: 'A normal doorway. A willing hype person. An entrance nobody asked for.',
     cover: { art: 'gathering', line: 'CUE YOUR RIDICULOUS ENTRANCE.', tone: 'gold' },
@@ -102,7 +102,7 @@ export const CHAOS_QUESTS: ActivitySuggestion[] = [
     result: 'I solved absolutely nothing',
   },
   {
-    id: 'dare-your-doppelganger', collection: 'Chaos Quests', category: 'Social Chaos', moods: ['create'], minutes: 10, company: 'A willing friend',
+    id: 'dare-your-doppelganger', collection: 'Chaos Quests', category: 'Social Chaos', moods: ['create'], minutes: 10, company: 'A willing friend', requiresCompanion: true,
     title: 'Dare Your Doppelgänger', hook: 'Find your ridiculous alter ego. Bring your actual friend.',
     summary: 'Make matching fictional characters with someone you already know. The more unnecessary the backstory, the better.',
     cover: { art: 'gathering', line: 'DOUBLE THE CHARACTER. ZERO STRANGERS.', tone: 'violet' },

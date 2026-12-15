@@ -10,6 +10,7 @@ import AdventureCard from '@/components/adventures/AdventureCard';
 import AdventurePreferenceControls from '@/components/adventures/AdventurePreferenceControls';
 import { DEFAULT_ADVENTURE_PREFERENCES, matchingAdventureSuggestions, type ActivityArea } from '@/lib/home-activities';
 import { adventureHref } from '@/lib/adventure-progress';
+import MapPeeBearPicker from './MapPeeBearPicker';
 
 /** Anywhere prompts are browsed here, never attached to invented map pins. */
 export default function MapFreeAdventures({ area, now }: { area: ActivityArea; now: Date }) {
@@ -29,6 +30,7 @@ export default function MapFreeAdventures({ area, now }: { area: ActivityArea; n
       <Content className="atlas-free-ideas-sheet flex flex-col gap-4 overflow-hidden rounded-3xl border border-white/15 bg-[#0b0b14] p-4 text-white sm:p-6">
         <div className="shrink-0 pr-10"><DialogTitle className="text-2xl font-black">A little chaos. Zero cost.</DialogTitle><DialogDescription className="mt-2 text-sm leading-6 text-white/65">Pick a free adventure. No account, upload or public post needed.</DialogDescription></div>
         <div className="min-h-0 overflow-y-auto overscroll-contain pb-3">
+          <MapPeeBearPicker area={area} />
           <div className="flex flex-wrap gap-2" aria-label="Adventure collection">{[{ label: 'Chaos Quests', chaos: true }, { label: 'All free adventures', chaos: false }].map((tab) => <button key={tab.label} type="button" aria-pressed={chaosOnly === tab.chaos} onClick={() => setChaosOnly(tab.chaos)} className={`min-h-11 rounded-full border px-4 text-sm font-bold ${chaosOnly === tab.chaos ? 'border-amber-200/40 bg-amber-200/10 text-amber-100' : 'border-white/15 text-white/65'}`}>{tab.label}</button>)}</div>
           <details className="my-3 rounded-xl border border-white/10 px-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-white/75">Adjust time & mood</summary><AdventurePreferenceControls value={preferences} onChange={setPreferences} /></details>
           <p className="mb-3 text-sm leading-6 text-white/60">{chaosOnly ? 'Play anywhere suitable. Choose a safe spot; these aren’t scheduled events.' : `Exploring ${area.label}. These are self-guided ideas, with no host or cash reward.`}</p>
