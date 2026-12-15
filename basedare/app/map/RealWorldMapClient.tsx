@@ -88,7 +88,7 @@ const RealWorldMap = nextDynamic(() => import('@/components/maps/RealWorldMap'),
   loading: () => <MapLoadFallback mode="loading" />,
 });
 
-export default function RealWorldMapClient({ approximateArea = null }: { approximateArea?: import('@/lib/map-entry').MapArea|null }) {
+export default function RealWorldMapClient({ approximateArea = null, boardQueryString }: { approximateArea?: import('@/lib/map-entry').MapArea | null; boardQueryString?: string }) {
   const mounted = useSyncExternalStore(
     subscribeToClientReady,
     getClientReadySnapshot,
@@ -101,7 +101,7 @@ export default function RealWorldMapClient({ approximateArea = null }: { approxi
 
   return (
     <MapClientBoundary>
-      <RealWorldMap approximateArea={approximateArea} />
+      <RealWorldMap approximateArea={approximateArea} boardQueryString={boardQueryString} />
     </MapClientBoundary>
   );
 }

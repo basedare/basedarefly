@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from 'next/link';
 import PlanShareButton from '@/components/community/PlanShareButton';
 import { usePeeBearDialogue } from '@/hooks/usePeeBearDialogue';
@@ -237,9 +237,23 @@ export default function AdventureMapOverlay({
   const dialogue = usePeeBearDialogue(guideText, showGuideDock && (guideSpeechOpen || showPanel) && !showIntentCard);
   const tonightPlaces = siargaoGuideAvailable ? nightPlaces.filter(p => isSiargaoVenueFeaturedOnNight(p.name,p.slug,nightGuide.weekday)).slice(0,5) : [];
 
+  const guideEntryRef = useRef<HTMLDivElement>(null);
+  const lastGuideRef = useRef<HTMLButtonElement | null>(null);
+  const closeAtlasGuide = () => {
+    setSurfPanelOpen(false);
+    setGuideSpeechOpen(false);
+    onPanelOpenChange(false);
+    onGuideOpenChange(false);
+    lastGuideRef.current?.focus({ preventScroll: true });
+  };
   return (
     <>
-      <div className="map-guide-controls pointer-events-none absolute left-3 top-3 z-[15] flex max-w-[min(22rem,calc(100%-5.25rem))] flex-col items-start gap-2 md:left-5 md:top-5">
+      <div id="atlas-map-guide-content" onKeyDown={event => {
+        if (event.key === "Escape" && (showPanel || showIntentCard || showSurfPanel)) {
+          event.stopPropagation();
+          closeAtlasGuide();
+        }
+      }} className="map-guide-controls pointer-events-none absolute left-3 top-3 z-[15] flex max-w-[min(22rem,calc(100%-5.25rem))] flex-col items-start gap-2 md:left-5 md:top-5">
         <div className="pointer-events-auto hidden flex-wrap items-center gap-2 md:flex">
           <button
             type="button"
@@ -305,7 +319,13 @@ export default function AdventureMapOverlay({
           </button>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1.5" aria-label="Map guides">
+        <div role="group" ref={guideEntryRef} className="atlas-guide-chips pointer-events-auto flex flex-wrap items-center gap-1.5" aria-label="Map guides" onClickCapture={event => {
+          const target = event.target;
+          if (target instanceof Element) {
+            const chip = target.closest("button");
+            if (chip instanceof HTMLButtonElement && guideEntryRef.current?.contains(chip)) lastGuideRef.current = chip;
+          }
+        }}>
           {siargaoGuideAvailable ? <button type="button" aria-expanded={showSurfPanel && !obscured} onClick={() => {
             onDismissSelection();
             onPanelOpenChange(false);
@@ -323,7 +343,7 @@ export default function AdventureMapOverlay({
             setGuideSpeechOpen(true);
             onPanelOpenChange(!showPanel);
           }} className="min-h-11 rounded-full border border-cyan-200/25 bg-[#091822]/95 px-3 text-[10px] font-black text-cyan-50 shadow-lg"><MoonStar className="mr-1.5 inline h-3.5 w-3.5" />Tonight{scheduledTonightCount > 0 ? ` · ${scheduledTonightCount}` : ""}</button>
-          <button type="button" aria-label="Open PeeBear suggestions" onClick={() => {
+          <button type="button" aria-label="Open PeeBear suggestions" aria-expanded={showIntentCard} onClick={() => {
             onDismissSelection();
             setSurfPanelOpen(false);
             onPanelOpenChange(false);
@@ -334,7 +354,7 @@ export default function AdventureMapOverlay({
           }} className="min-h-11 rounded-full border border-[#f5c518]/25 bg-[#211b0d]/95 px-3 text-[10px] font-black text-[#fff0a8] shadow-lg">Ask PeeBear</button>
         </div>
         {!obscured ? <MapFreeAdventures area={adventureArea} now={now} /> : null}
-        {showSurfPanel && !obscured ? <MapSurfGuide surfSignal={surfSignal} daylight={surfDaylight} onSelectPlace={onSelectPlace} onClose={() => setSurfPanelOpen(false)} /> : null}
+        {showSurfPanel && !obscured ? <MapSurfGuide surfSignal={surfSignal} daylight={surfDaylight} onSelectPlace={onSelectPlace} onClose={closeAtlasGuide} /> : null}
 
         {showIntentCard ? (
           <section className="map-attention-card pointer-events-auto relative mt-1 max-h-[min(26rem,55dvh)] w-[min(24rem,calc(100vw-4rem))] overflow-y-auto rounded-[26px] border border-[#f5c518]/24 bg-[radial-gradient(circle_at_92%_0%,rgba(34,211,238,0.13),transparent_34%),radial-gradient(circle_at_5%_0%,rgba(245,197,24,0.16),transparent_36%),linear-gradient(180deg,rgba(18,20,31,0.97),rgba(5,7,14,0.985))] p-3 shadow-[0_28px_64px_rgba(0,0,0,0.56),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-4">
@@ -346,7 +366,7 @@ export default function AdventureMapOverlay({
                 onIntentChange(null);
                 onGuideOpenChange(false);
               }} className="bd-action !min-h-11 !px-3 !text-[10px] !normal-case !tracking-normal"><Compass className="h-3.5 w-3.5 text-emerald-100" /> Free roam</button>
-              <button type="button" onClick={() => onGuideOpenChange(false)} aria-label="Close PeeBear suggestions"
+              <button type="button" onClick={closeAtlasGuide} aria-label="Close PeeBear suggestions"
                 className="map-guide-close grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/10 text-white/70 transition hover:border-white/20 hover:text-white"><X className="h-3.5 w-3.5" /></button>
             </div>
             <p className="mb-2 text-[9px] font-black uppercase tracking-[0.24em] text-[#f8dd72]/70">{fieldStationLabel ? `${fieldStationLabel} · Field Station` : "PeeBear’s picks"}</p>

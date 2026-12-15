@@ -1,0 +1,2 @@
+/** Fixed art in screen-space. No dynamic string or user data enters this markup. */
+export const NIGHT_ATLAS_RETICLE = `<span class="atlas-select-anchor" aria-hidden="true"><svg viewBox="0 0 126 126" focusable="false"><circle class="atlas-reticle-ticks" cx="63" cy="63" r="59" pathLength="360"/><g class="atlas-reticle-segments"><circle cx="63" cy="63" r="48" pathLength="360"/></g><circle class="atlas-reticle-track" cx="63" cy="63" r="37"/><circle class="atlas-reticle-inner" cx="63" cy="63" r="32"/><circle class="atlas-reticle-core" cx="63" cy="63" r="25"/></svg></span>`;
