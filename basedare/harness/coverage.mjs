@@ -22,6 +22,7 @@ const rules = [
   [/^(app\/(global\.css|page\.tsx|layout\.tsx)|components\/(Business|MatrixRain|IdentityButton|Providers|home\/)|package(-lock)?\.json|next\.config|prisma\/)/, ['buyer', 'business', 'discovery', 'safety']],
   [/^(harness\/|scripts\/(http-redirect|static-production|expired-refund))/, ['harness', 'safety']],
   [/^(?:app\/api\/(?:cron\/retry-payouts|refund\/expired|verify-proof)\/route\.ts|lib\/(?:dare-approval|payment-readiness(?:-server)?|settlement-evidence)\.ts|scripts\/settlement-fixture\.ts)$/, ['payout-safety']],
+  [/^scripts\/(?:passport-db-integration\.ts|run-passport-db-integration\.sh)$/, ['passport']],
   [/^scripts\/revenue-readiness-db\.ts$/, ['business']],
 ];
 const runtime = /\.(?:[cm]?[jt]sx?|css|prisma|sql|sh|json)$/;

@@ -35,6 +35,9 @@
   "harness": [
     "test:harness"
   ],
+  "passport": [
+    "test:passport:db"
+  ],
   "takeoff": [
     "test:takeoff",
     "test:adventure-sharing:db",

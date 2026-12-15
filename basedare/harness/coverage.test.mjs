@@ -129,3 +129,14 @@ test('only the existing promotion enquiry form selects the exact new buyer cover
   const extraPath = 'app/activations/ActivationIntakeFormExtra.tsx';
   assert.deepEqual(planChangedChecks([extraPath], suites).uncovered, [extraPath]);
 });
+
+test('Passport fixture and runner select the mandatory real disposable Passport database suite', () => {
+  for (const file of ['scripts/passport-db-integration.ts', 'scripts/run-passport-db-integration.sh']) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['passport'], file);
+    assert.deepEqual(plan.scripts, ['test:passport:db'], file);
+  }
+  const unrelated = 'scripts/passport-db-integration-extra.ts';
+  assert.deepEqual(planChangedChecks([unrelated], suites).uncovered, [unrelated]);
+});
