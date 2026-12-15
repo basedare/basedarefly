@@ -17,6 +17,25 @@ test('exact home horizon stylesheet and orb changes run discovery regressions', 
   const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
   assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
 });
+test('exact public place Atlas paths select discovery, social and business regressions', () => {
+  const exact = ['page.tsx', 'venue-atlas.module.css', 'venue-atlas.ts'].map(file => 'app/venues/[slug]/' + file);
+  for (const file of exact) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['business', 'discovery', 'social'], file);
+    for (const script of ['test:discovery', 'test:adventure-sharing:db', 'test:revenue:db']) {
+      assert.ok(plan.scripts.includes(script), file);
+    }
+  }
+  const neighbors = [
+    'app/venues/[slug]/report/page.tsx',
+    'app/venues/[slug]/venue-atlas-extra.ts',
+    'app/venues/[slug]/venue-atlas.css',
+  ];
+  const plan = planChangedChecks(neighbors, suites);
+  assert.equal(plan.passed, false);
+  assert.deepEqual(plan.uncovered, [...neighbors].sort());
+});
 test('buyer privacy and shared wallet changes select real DB checks and deduplicate commands', () => {
   const p = planChangedChecks(['app/api/brands/route.ts', 'lib/wallet-action-auth-server.ts', 'app/brands/portal/ResponseRail.tsx'], suites);
   assert.equal(p.passed, true); assert.ok(p.scripts.includes('test:buyer-workspace:db'));
