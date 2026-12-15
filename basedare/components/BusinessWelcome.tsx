@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { ArrowRight, ExternalLink, MapPin } from "lucide-react";
+import styles from "./BusinessWelcome.module.css";
 import BusinessAtmosphere from './BusinessAtmosphere';
 import BusinessGoalPicker from "./BusinessGoalPicker";
 import ActivationIntakeForm from "@/app/activations/ActivationIntakeForm";
 import {
-  BUSINESS_DEFINITION,
   BUSINESS_GOAL_ORDER,
   BUSINESS_REQUESTS,
   BUSINESS_STEPS,
+  PROMOTION_INTRO,
+  PROMOTION_STARTERS,
+  businessRequestHref,
   type BusinessRequestKind,
 } from "@/lib/business-request";
 type Context = {
@@ -47,7 +51,7 @@ export default function BusinessWelcome({
             className="inline-flex min-h-11 items-center text-white/60"
             href={kind ? allGoalsHref : "/?from=control"}
           >
-            {kind ? "← All business goals" : "← Community"}
+            {kind ? "← For businesses" : "← Community"}
           </Link>
           <Link
             href="/brands/portal?workspace=1"
@@ -56,47 +60,64 @@ export default function BusinessWelcome({
             Existing workspace →
           </Link>
         </nav>
-        <section className="bd-surface p-5 sm:p-8">
-          <p className="text-sm font-bold text-amber-100">
-            BaseDare for businesses
-          </p>
-          <h1 className="mt-3 max-w-3xl text-3xl font-black leading-tight tracking-tight sm:text-6xl">
-            {request ? request.title : "Let’s grow your business."}
-          </h1>
-          {!request ? (
-            <p className="mt-4 max-w-3xl text-sm leading-6 text-white/75 sm:text-base sm:leading-7">
-              {BUSINESS_DEFINITION}
-            </p>
-          ) : null}
-          {request ? (
-            <p className="mt-3 text-base leading-7 text-violet-100">
-              {request.outcome}
-            </p>
-          ) : (
-            <div className="mt-6">
-              <BusinessGoalPicker
-                city={city}
-                source={
-                  source === "home-business"
-                    ? "home-business"
-                    : "buyer-workspace"
-                }
-              />
+        {request && kind !== "visibility-brief" ? (
+          <section className={styles.briefIntro} aria-labelledby="business-heading">
+            <p className={styles.kicker}>BaseDare for businesses</p>
+            <h1 id="business-heading">{request.title}</h1>
+            <p>{request.outcome}</p>
+          </section>
+        ) : null}
+        {!request ? (
+          <section className={styles.hero} aria-labelledby="business-heading">
+            <div className={styles.copy}>
+              <p className={styles.kicker}>BaseDare for venues</p>
+              <h1 id="business-heading">{PROMOTION_INTRO.title}</h1>
+              <p className={styles.summary}>{PROMOTION_INTRO.summary}</p>
+              <Link
+                className={styles.primary}
+                href={businessRequestHref("visibility-brief", source === "home-business" ? source : "buyer-workspace", city)}
+              >
+                {PROMOTION_INTRO.action} <ArrowRight aria-hidden="true" />
+              </Link>
+              <p className={styles.trust}>{PROMOTION_INTRO.trust}</p>
             </div>
-          )}
-        </section>
+            <div className={styles.examples}>
+              <div className={styles.emblem} aria-hidden="true">
+                <span className={styles.ring} />
+                <span className={styles.seal}><MapPin /></span>
+              </div>
+              <div>
+                <p className={styles.examplesLabel}>A few ideas to start with</p>
+                <ul>
+                  {PROMOTION_STARTERS.map(({ label }) => <li key={label}>{label}</li>)}
+                </ul>
+              </div>
+              <a className={styles.portfolio} href={PROMOTION_INTRO.portfolioHref} target="_blank" rel="noopener noreferrer" aria-label="See a BaseClips sample edit (opens in a new tab)">
+                See a BaseClips sample edit <ExternalLink aria-hidden="true" />
+              </a>
+              <p className={styles.portfolioNote}>Portfolio example, not BaseDare client work.</p>
+            </div>
+          </section>
+        ) : null}
         {request && kind ? (
           <section
-            className="bd-surface mt-6 p-5 sm:p-7"
+            className={kind === "visibility-brief" ? styles.promotionForm : "bd-surface mt-6 p-5 sm:p-7"}
             aria-labelledby="business-enquiry"
           >
-            <h2 id="business-enquiry" className="text-2xl font-black">
-              Tell us what you have in mind.
-            </h2>
-            <p className="mt-2 mb-6 text-sm leading-6 text-white/65">
-              Just the essentials. We’ll use your contact details to reply about
-              this enquiry.
-            </p>
+            {kind === "visibility-brief" ? (
+              <header className="mb-5">
+                <p className={styles.kicker}>Your promotion brief</p>
+                <h1 id="business-enquiry">Tell us what you’re promoting.</h1>
+                <p>We’ll reply about this request. You can review the venue, permissions and costs before deciding.</p>
+              </header>
+            ) : (
+              <>
+                <h2 id="business-enquiry" className="text-2xl font-black">Tell us what you have in mind.</h2>
+                <p className="mt-2 mb-6 text-sm leading-6 text-white/65">
+                  Just the essentials. We’ll use your contact details to reply about this enquiry.
+                </p>
+              </>
+            )}
             <ActivationIntakeForm
               key={kind}
               routedMissionType={kind}
@@ -128,11 +149,20 @@ export default function BusinessWelcome({
             ))}
           </ol>
           <p className="mt-3 text-sm leading-6 text-white/55">
-            This is a request for a proposal. Nothing is published, charged or
-            promised before scope, permissions, availability and costs are
-            agreed.
+            We’ll agree on the scope, venue permission, any media usage, and costs before work starts.
+            An enquiry doesn’t fund a dare or guarantee turnout. Paid dare funding requires verified payment setup.
           </p>
         </section>
+        {!request ? (
+          <details className="bd-surface mt-6 p-5">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-violet-100">
+              Looking for something else?
+            </summary>
+            <div className="mt-3">
+              <BusinessGoalPicker city={city} source={source === "home-business" ? source : "buyer-workspace"} />
+            </div>
+          </details>
+        ) : null}
         <details className="bd-surface mt-6 p-5">
           <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">
             What could this look like for your business?
@@ -166,7 +196,7 @@ export default function BusinessWelcome({
               className="min-h-11 py-3 text-cyan-100"
               href="/brands/portal?workspace=1"
             >
-              Open workspace & advanced tools →
+              Open buyer workspace →
             </Link>
             <Link className="min-h-11 py-3 text-cyan-100" href="/map">
               Find or manage your venue →

@@ -106,3 +106,13 @@ test('the buyer revenue DB integration test selects its registered disposable re
   const unmatched = planChangedChecks(['scripts/revenue-readiness-db-extra.ts'], suites);
   assert.equal(unmatched.passed, false);
 });
+
+test('only the existing promotion enquiry form selects the exact new buyer coverage', () => {
+  const plan = planChangedChecks(['app/activations/ActivationIntakeForm.tsx'], suites);
+  assert.deepEqual(plan.suites, ['business', 'buyer']);
+  assert.ok(plan.scripts.includes('test:revenue-focus'));
+  assert.ok(plan.scripts.includes('test:revenue:db'));
+  assert.equal(plan.passed, true);
+  const extraPath = 'app/activations/ActivationIntakeFormExtra.tsx';
+  assert.deepEqual(planChangedChecks([extraPath], suites).uncovered, [extraPath]);
+});

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, Loader2, Send, Sparkles } from 'lucide-react';
 import SquircleButton from '@/components/ui/SquircleButton';
-import { BUSINESS_REQUESTS, businessRequestKind, confirmedBusinessEnquiry } from '@/lib/business-request';
+import { BUSINESS_REQUESTS, PROMOTION_STARTERS, businessRequestKind, confirmedBusinessEnquiry, promotionStarterNotes, updatePromotionVenue } from '@/lib/business-request';
 import { buildActivationStoryBrief, type ActivationBrandMemoryInput } from '@/lib/activation-brand-memory';
 import {
   getActivationFunnelAttribution,
@@ -335,6 +335,7 @@ export default function ActivationIntakeForm({
   const routedContextRef = useRef<string | null>(initialContextKey || null);
   const formStartTrackedRef = useRef(false);
   const submissionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const promotionNotesRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (submittedId) submissionHeadingRef.current?.focus();
   }, [submittedId]);
@@ -595,7 +596,10 @@ export default function ActivationIntakeForm({
     form.deadWindowPerk ||
     form.deadWindowBaseline
   );
-  const primaryActionLabel = isFieldSprintRequest
+  const isPromotionRequest = form.routedMissionType === 'visibility-brief';
+  const primaryActionLabel = isPromotionRequest
+    ? 'Send promotion brief'
+    : isFieldSprintRequest
     ? 'Request an invoice'
     : isPilotCloseLoop
       ? 'Send request'
@@ -829,23 +833,148 @@ export default function ActivationIntakeForm({
 
   const requestKind = businessRequestKind(form.routedMissionType);
   const businessRequest = requestKind ? BUSINESS_REQUESTS[requestKind] : null;
+  const showEditablePromotionVenue = isPromotionRequest && Boolean(initialNormalizedVenue);
   const simpleVenueRequest = form.offerId === 'first-spark' && !isFieldSprintRequest;
   const knownVenue = Boolean(initialNormalizedVenue && initialNormalizedCity);
+  const placeFields = (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <label className={labelClass}>
+        {businessRequest ? 'Business or organization' : 'Venue name'}
+        <input
+          required
+          minLength={2}
+          maxLength={140}
+          value={form.company}
+          onChange={(event) => {
+            const company = event.target.value;
+            setForm(current => ({ ...current, company, ...(businessRequest ? {} : { venue: company }) }));
+          }}
+          className={`${inputClass} mt-2`}
+          placeholder={businessRequest ? 'Who is this brief for?' : 'Your venue'}
+        />
+      </label>
+      <label className={labelClass}>
+        City or area
+        <input
+          required
+          minLength={2}
+          maxLength={140}
+          value={form.city}
+          onChange={event => updateField('city', event.target.value)}
+          className={`${inputClass} mt-2`}
+          placeholder="e.g. General Luna, Siargao"
+        />
+      </label>
+    </div>
+  );
+  const editableVenue = showEditablePromotionVenue ? (
+    <label className={labelClass}>
+      Venue for this promotion
+      <input
+        value={form.venue}
+        maxLength={180}
+        onChange={(event) => {
+          trackFormStart();
+          const venue = event.target.value;
+          setForm((current) => ({ ...current, ...updatePromotionVenue(current, venue) }));
+        }}
+        className={`${inputClass} mt-2`}
+      />
+      <span className="mt-2 block text-xs font-normal normal-case tracking-normal text-white/70">
+        Filled from your link. Edit it if the promotion is for another place.
+      </span>
+    </label>
+  ) : null;
+  const briefField = (
+    <label className={labelClass}>
+      {isPromotionRequest ? 'What are you promoting?' : businessRequest?.prompt ?? 'What would you like to do?'}
+      <textarea
+        ref={promotionNotesRef}
+        required
+        minLength={2}
+        maxLength={1200}
+        value={form.notes}
+        onChange={event => updateField('notes', event.target.value)}
+        className={`${inputClass} mt-2 min-h-28 normal-case tracking-normal`}
+        placeholder={isPromotionRequest ? 'For example: a new lunch menu next month. We’d like people to discover our three signature dishes.' : businessRequest?.placeholder ?? 'e.g. Bring people in on Friday afternoon with a coffee meetup. We can offer a free upgrade.'}
+      />
+    </label>
+  );
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form
+      onSubmit={submit}
+      onInvalidCapture={isPromotionRequest ? event => {
+        if (!(event.target instanceof HTMLElement)) return;
+        const disclosure = event.target.closest('details');
+        if (disclosure) disclosure.open = true;
+      } : undefined}
+      className="space-y-4"
+    >
       {simpleVenueRequest || businessRequest ? (
         <>
-          {!businessRequest && knownVenue ? <div className="rounded-2xl border border-cyan-200/15 bg-cyan-200/5 p-4"><p className="font-bold text-white">{form.company}</p><p className="mt-1 text-sm text-white/60">{form.city}</p><Link href="/map" className="mt-2 inline-flex min-h-11 items-center text-xs font-bold text-cyan-100 underline">Choose another place</Link></div> : <div className="grid gap-4 sm:grid-cols-2">
-            <label className={labelClass}>{businessRequest ? 'Business or organization' : 'Venue name'}<input required minLength={2} maxLength={140} value={form.company} onChange={event => setForm(current => ({ ...current, company: event.target.value, ...(businessRequest ? {} : { venue: event.target.value }) }))} className={`${inputClass} mt-2`} placeholder={businessRequest ? 'Who is this brief for?' : 'Your venue'} /></label>
-            <label className={labelClass}>City or area<input required minLength={2} maxLength={140} value={form.city} onChange={event => updateField('city', event.target.value)} className={`${inputClass} mt-2`} placeholder="e.g. Sydney, Australia" /></label>
-          </div>}
-          <label className={labelClass}>{businessRequest?.prompt ?? 'What would you like to do?'}<textarea required minLength={2} maxLength={1200} value={form.notes} onChange={event => updateField('notes', event.target.value)} className={`${inputClass} mt-2 min-h-28 normal-case tracking-normal`} placeholder={businessRequest?.placeholder ?? 'e.g. Bring people in on Friday afternoon with a coffee meetup. We can offer a free upgrade.'} /></label>
+          {isPromotionRequest ? (
+            <>
+              <div role="group" aria-label="Optional starting points">
+                <p className="text-sm text-white/75">Start with an idea, or write your own.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {PROMOTION_STARTERS.map((starter) => (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      className="min-h-11 rounded-full border border-violet-200/25 bg-violet-400/10 px-3.5 text-sm font-semibold text-violet-50 hover:bg-violet-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+                      onClick={() => {
+                        trackFormStart();
+                        setForm((current) => ({ ...current, notes: promotionStarterNotes(current.notes, starter.text) }));
+                        promotionNotesRef.current?.focus();
+                      }}
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {briefField}
+              {knownVenue ? (
+                <details className={detailsClass}>
+                  <summary className={`${summaryClass} flex items-center justify-between gap-3`}>
+                    <span className="min-w-0 break-words">
+                      <span className="block text-xs text-cyan-100/85">Venue for your promotion</span>
+                      {([form.venue, form.city].filter(Boolean).join(' · ') || 'Add venue details')}
+                    </span>
+                    <span className="shrink-0 text-cyan-100 underline">Edit</span>
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {placeFields}
+                    {editableVenue}
+                  </div>
+                </details>
+              ) : (
+                <>{placeFields}{editableVenue}</>
+              )}
+            </>
+          ) : (
+            <>
+              {!businessRequest && knownVenue ? (
+                <div className="rounded-2xl border border-cyan-200/15 bg-cyan-200/5 p-4">
+                  <p className="font-bold text-white">{form.company}</p>
+                  <p className="mt-1 text-sm text-white/60">{form.city}</p>
+                  <Link href="/map" className="mt-2 inline-flex min-h-11 items-center text-xs font-bold text-cyan-100 underline">Choose another place</Link>
+                </div>
+              ) : placeFields}
+              {briefField}
+            </>
+          )}
           {(form.deadWindowTime || form.routedTimeWindow || form.deadWindowPerk || form.routedPerkLabel || form.routedProofRequired) ? <div className="rounded-2xl border border-white/10 p-4 text-sm leading-6 text-white/65"><p className="font-bold text-white/85">Details carried from your place</p>{(form.deadWindowTime || form.routedTimeWindow) ? <p>When: {form.deadWindowTime || form.routedTimeWindow}</p> : null}{(form.deadWindowPerk || form.routedPerkLabel) ? <p>Offer: {form.deadWindowPerk || form.routedPerkLabel}</p> : null}{form.routedProofRequired ? <p>Evidence: {form.routedProofRequired}</p> : null}<p>Add any changes in your request above.</p></div> : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelClass}>Your name<input required minLength={2} maxLength={120} autoComplete="name" value={form.contactName} onChange={event => updateField('contactName', event.target.value)} className={`${inputClass} mt-2 normal-case tracking-normal`} /></label>
             <label className={labelClass}>Reply email<input required type="email" maxLength={180} autoComplete="email" value={form.email} onChange={event => updateField('email', event.target.value)} className={`${inputClass} mt-2 normal-case tracking-normal`} /></label>
           </div>
-          <details className={detailsClass}><summary className={summaryClass}>Optional details: place, budget & timing</summary>{businessRequest ? <label className={labelClass}>Place, if known (optional)<input maxLength={180} value={form.venue} onChange={event => updateField('venue', event.target.value)} className={`${inputClass} mt-2`} placeholder="Venue name or public place" /></label> : null}<div className="mt-4 grid gap-4 sm:grid-cols-2"><label className={labelClass}>Planning budget<select value={form.budgetRange} onChange={event => updateField('budgetRange', event.target.value as IntakeState['budgetRange'])} className={`${inputClass} mt-2`}>{Object.entries(BUDGET_RANGE_LABELS).filter(([value]) => !businessRequest || value !== MANAGED_FIELD_SPRINT_BUDGET_RANGE).map(([value,label]) => <option key={value} value={value} className="bg-[#080814]">{label}</option>)}</select></label><label className={labelClass}>Preferred time<input maxLength={businessRequest ? 160 : 180} value={businessRequest ? form.routedTimeWindow : form.deadWindowTime} onChange={event => updateField(businessRequest ? 'routedTimeWindow' : 'deadWindowTime',event.target.value)} className={`${inputClass} mt-2`} placeholder="e.g. Friday afternoon" /></label></div><p className="mt-3 text-xs text-white/55">Planning information only. BaseDare confirms the appropriate service and price with you before any invoice.</p></details>
+          <details className={detailsClass}><summary className={summaryClass}>Optional details: place, budget & timing</summary>{businessRequest && !showEditablePromotionVenue ? <label className={labelClass}>Place, if known (optional)<input maxLength={180} value={form.venue} onChange={event => {
+              if (!isPromotionRequest) return updateField('venue', event.target.value);
+              trackFormStart();
+              const venue = event.target.value;
+              setForm((current) => ({ ...current, ...updatePromotionVenue(current, venue) }));
+            }} className={`${inputClass} mt-2`} placeholder="Venue name or public place" /></label> : null}<div className="mt-4 grid gap-4 sm:grid-cols-2"><label className={labelClass}>Planning budget<select value={form.budgetRange} onChange={event => updateField('budgetRange', event.target.value as IntakeState['budgetRange'])} className={`${inputClass} mt-2`}>{Object.entries(BUDGET_RANGE_LABELS).filter(([value]) => !businessRequest || value !== MANAGED_FIELD_SPRINT_BUDGET_RANGE).map(([value,label]) => <option key={value} value={value} className="bg-[#080814]">{label}</option>)}</select></label><label className={labelClass}>Preferred time<input maxLength={businessRequest ? 160 : 180} value={businessRequest ? form.routedTimeWindow : form.deadWindowTime} onChange={event => updateField(businessRequest ? 'routedTimeWindow' : 'deadWindowTime',event.target.value)} className={`${inputClass} mt-2`} placeholder="e.g. Friday afternoon" /></label></div><p className="mt-3 text-xs text-white/55">Planning information only. BaseDare confirms the appropriate service and price with you before any invoice.</p></details>
           <input tabIndex={-1} autoComplete="off" value={form.companyWebsite} onChange={event => updateField('companyWebsite',event.target.value)} className="hidden" aria-hidden="true" />
           <p className="text-xs leading-5 text-white/60">{businessRequest ? 'We’ll agree on the scope, permissions, availability, service costs and separate reward budget before work starts. Sending this brief does not publish, charge or reserve contributors.' : 'We’ll reply to agree on the activity, price and venue approval. Sending this request doesn’t publish an activity or take payment.'}</p>
         </>
