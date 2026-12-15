@@ -18,35 +18,31 @@ function ClaimTagContent() {
         <GradualBlurOverlay />
       </div>
 
-      <div className="relative z-10 container mx-auto px-4 pt-6 pb-24">
-        <div className="mx-auto max-w-3xl">
-          <Link
-            href={returnTo ?? "/dashboard"}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(8,10,18,0.9)_100%)] px-5 py-2 text-[11px] font-mono uppercase tracking-[0.2em] text-white/65 shadow-[0_14px_26px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-10px_14px_rgba(0,0,0,0.22)] transition hover:-translate-y-[1px] hover:text-white"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {returnTo ? "Back to venue" : "Back to your activity"}
-          </Link>
+      <div className="relative z-10 mx-auto w-full max-w-xl pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(6rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-6 sm:pt-6">
+        <Link
+          href={returnTo ?? "/dashboard"}
+          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full px-1 text-sm font-semibold text-white/75 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200 motion-reduce:transition-none"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {returnTo ? "Back to venue" : "Back to your activity"}
+        </Link>
 
-          <div className="relative mt-5 overflow-hidden rounded-[24px] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(9,7,19,0.94)_100%)] px-5 py-5 shadow-[0_22px_70px_rgba(0,0,0,0.44),inset_0_1px_0_rgba(255,255,255,0.1),inset_0_-14px_20px_rgba(0,0,0,0.24)] sm:px-6">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_14%_0%,rgba(192,132,252,0.15),transparent_34%),radial-gradient(circle_at_88%_100%,rgba(34,211,238,0.1),transparent_36%)]" />
-            <div className="relative">
-              <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#f5c518]">Public handle</p>
-              <h1 className="mt-3 text-3xl font-black tracking-[-0.04em] text-white sm:text-5xl">
-                Claim your @tag
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-white/62 sm:text-base">
-                Connect your wallet, pick your @tag, and send it for review. {returnTo ? "Once your handle is ready, return to the venue to request management access." : "Your handle is optional for exploring and finding work."}
-              </p>
-            </div>
-          </div>
+        <header className="mt-1 sm:mt-3">
+          <h1 className="text-[2rem] font-black leading-[1.08] tracking-[-0.05em] text-white sm:text-5xl">
+            Claim your @tag
+          </h1>
+          <p className="mt-1.5 text-sm leading-5 text-white/72 sm:mt-2 sm:text-base">
+            Pick a public handle and send it for review.
+          </p>
+        </header>
 
-          <div className="mt-5">
-            <Suspense fallback={null}>
-              <ClaimTagModule />
-            </Suspense>
-          </div>
+        <div className="mt-4 sm:mt-5">
+          <ClaimTagModule compact />
         </div>
+
+        <p className="mt-4 text-xs leading-5 text-white/65 sm:text-sm">
+          {returnTo ? "Once your handle is ready, return to the venue to request management access." : "You can explore BaseDare without a public handle."}
+        </p>
       </div>
     </main>
   );

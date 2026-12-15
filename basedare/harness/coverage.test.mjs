@@ -17,6 +17,26 @@ test('exact home horizon stylesheet and orb changes run discovery regressions', 
   const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
   assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
 });
+test('only the tag claim route and form pick identity usability and safety checks', () => {
+  const files = ['app/claim-tag/page.tsx', 'components/ClaimTagModule.tsx'];
+  for (const file of files) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['discovery', 'safety'], file);
+    assert.ok(plan.scripts.includes('test:community-identity'), file);
+    assert.ok(plan.requiredManualChecks.some(check => check.includes('390px')), file);
+  }
+  assert.deepEqual(planChangedChecks(['app/claim-tag/extra.tsx'], suites).uncovered, ['app/claim-tag/extra.tsx']);
+});
+test('homepage trust copy runs discovery, payment language and public sharing regressions', () => {
+  const plan = planChangedChecks(['components/TruthProtocol.tsx'], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['dare-loop', 'discovery', 'safety', 'social']);
+  for (const script of ['test:dare-loop', 'test:discovery', 'test:adventure-sharing:db', 'safety:static']) {
+    assert.ok(plan.scripts.includes(script), script);
+  }
+  assert.deepEqual(planChangedChecks(['components/TruthProtocolExtra.tsx'], suites).uncovered, ['components/TruthProtocolExtra.tsx']);
+});
 test('exact public place Atlas paths select discovery, social and business regressions', () => {
   const exact = ['page.tsx', 'venue-atlas.module.css', 'venue-atlas.ts'].map(file => 'app/venues/[slug]/' + file);
   for (const file of exact) {
@@ -118,6 +138,16 @@ test('Atlas deadline controls select Dare safety plus discovery; the guest picke
   for (const file of ['MapPeeBearPicker.tsx', 'map-peebear-pick.ts', 'AtlasChallengeDeadlineExtra.tsx']) {
     assert.deepEqual(planChangedChecks([root + file], suites).suites, ['discovery'], file);
   }
+});
+
+test('the exact place proof composer uses discovery and safety without covering neighboring components', () => {
+  const file = 'components/place-tags/TagPlaceButton.tsx';
+  const plan = planChangedChecks([file], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['discovery', 'safety']);
+  assert.ok(plan.scripts.includes('test:discovery'));
+  assert.ok(plan.scripts.includes('safety:static'));
+  assert.equal(planChangedChecks(['components/place-tags/TagPlaceButtonExtra.tsx'], suites).passed, false);
 });
 
 test('only the existing promotion enquiry form selects the exact new buyer coverage', () => {

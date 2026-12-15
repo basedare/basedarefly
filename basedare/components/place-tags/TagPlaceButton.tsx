@@ -28,6 +28,7 @@ type TagPlaceButtonProps = {
   buttonVariant?: 'default' | 'jelly';
   buttonLabel?: string;
   autoOpenKey?: string | number | null;
+  onComposerOpenChange?: (open: boolean) => void;
   onPlaceResolved?: (place: {
     id: string;
     slug: string;
@@ -105,6 +106,7 @@ export default function TagPlaceButton({
   buttonVariant = 'default',
   buttonLabel = 'Verify this place',
   autoOpenKey = null,
+  onComposerOpenChange,
   onPlaceResolved,
   onTagSubmitted,
 }: TagPlaceButtonProps) {
@@ -171,6 +173,14 @@ export default function TagPlaceButton({
   useEffect(() => {
     setResolvedPlaceId(placeId ?? null);
   }, [placeId, latitude, longitude, externalPlaceId]);
+
+  // The map's native place dialog yields the top layer while this existing
+  // composer is mounted in a body portal. Other entry points are unchanged.
+  useEffect(() => {
+    if (!open || !mounted || !onComposerOpenChange) return;
+    onComposerOpenChange(true);
+    return () => onComposerOpenChange(false);
+  }, [mounted, onComposerOpenChange, open]);
 
   useEffect(() => {
     if (!open) return;
