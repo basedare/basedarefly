@@ -311,17 +311,23 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
 #active-bounties .opal-cover img { right: 2%; }
 /* Role tiles and travel prints retain the existing role and market links. */
 .home-street #work-with-basedare { max-width: 1096px; padding-inline: 12px; text-align: left; }
-#work-with-basedare .opal-roles > div > :is(a,article) {
+#work-with-basedare .opal-role-card {
+  --opal-role-rim-lit: #ffdc9a9c;
+  --opal-role-halo-lit: #ffbd6a2e;
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--opal-edge);
+  border: 1px solid var(--opal-role-rim,var(--opal-edge));
   border-radius: 26px;
   padding: clamp(18px,2.5vw,29px);
   background: radial-gradient(ellipse at 100% 6%,#9f623241,transparent 62%),var(--opal-glass);
-  box-shadow: inset 0 1px 1px #fff3,0 3px 0 #0a0a1d,0 14px 24px #0306175c;
+  box-shadow: inset 0 1px 1px #fff3,0 3px 0 #0a0a1d,0 14px 24px #0306175c,0 3px 26px var(--opal-role-halo,transparent);
 }
-#work-with-basedare .opal-roles article { background: radial-gradient(ellipse at 100% 6%,#28d0df2e,transparent 62%),var(--opal-glass); }
+#work-with-basedare article.opal-role-card {
+  --opal-role-rim-lit: #9cecff9e;
+  --opal-role-halo-lit: #64d9f536;
+  background: radial-gradient(ellipse at 100% 6%,#28d0df2e,transparent 62%),var(--opal-glass);
+}
 #work-with-basedare .opal-cap {
   background: linear-gradient(162deg,#ffda74,#c87731 70%);
   border: 1px solid #ffebb7;
@@ -339,7 +345,7 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
   background: linear-gradient(158deg,#a1ecff,#5090aa 80%);
   color: #081426;
 }
-#work-with-basedare .opal-roles > div > :is(a,article) > div:first-of-type { padding-right: 65px; }
+#work-with-basedare .opal-role-card > div:first-of-type { padding-right: 65px; }
 #work-with-basedare .opal-roles h3 {
   color: var(--opal-ink);
   font-size: clamp(1.5rem,2vw,2rem);
@@ -347,7 +353,7 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
   letter-spacing: -.04em;
   line-height: 1.1;
 }
-#work-with-basedare .opal-roles > div > a > span:last-child {
+#work-with-basedare a.opal-role-card > .opal-role-cta {
   padding: 0 20px;
   min-height: 46px;
   border-radius: 99px;
@@ -442,10 +448,46 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
   transform: translateY(2px);
   box-shadow: inset 0 3px 6px #0004;
 }
+/* Shared visual feedback. The creator tile is still an article, with two real links. */
+#work-with-basedare .opal-role-card:is(:focus-visible,:has(:focus-visible)) {
+  --opal-role-rim: var(--opal-role-rim-lit);
+  --opal-role-halo: var(--opal-role-halo-lit);
+}
+#work-with-basedare .opal-role-card:focus-visible > .opal-role-cta,
+#work-with-basedare .opal-role-cta:focus-visible {
+  border-color: #fff0b6;
+  filter: brightness(1.1);
+}
+@media (hover: hover) and (pointer: fine) {
+  #work-with-basedare .opal-role-card:hover {
+    --opal-role-rim: var(--opal-role-rim-lit);
+    --opal-role-halo: var(--opal-role-halo-lit);
+  }
+  #work-with-basedare a.opal-role-card:hover > .opal-role-cta,
+  #work-with-basedare a.opal-role-cta:hover {
+    border-color: #fff0b6;
+    filter: brightness(1.1);
+  }
+  .home-street .opal-trust-card:hover {
+    border-color: #c6def45c;
+    box-shadow: var(--bd-depth),0 2px 17px #94b7ea12;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #work-with-basedare .opal-role-card,
+  .home-street .opal-trust-card { transition: border-color .18s ease,box-shadow .18s ease; }
+  #work-with-basedare .opal-role-card .opal-role-cta { transition: border-color .18s ease,box-shadow .18s ease,filter .18s ease,transform .18s ease; }
+  #work-with-basedare .opal-role-card .opal-cap,
+  .home-street .opal-trust-icon { transition: transform .18s ease; }
+  #work-with-basedare .opal-role-card:is(:focus-visible,:has(:focus-visible)) .opal-cap { transform: translateY(-2px); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #work-with-basedare .opal-role-card:hover .opal-cap,
+  .home-street .opal-trust-card:hover .opal-trust-icon { transform: translateY(-2px); }
+}
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   #markets .market-glass-card:hover .opal-print { transform: scale(1.04); }
   #active-bounties .premium-filter-chip[aria-pressed=false]:hover { background-color:#36364d; }
-  #work-with-basedare .opal-roles > div > a:hover { transform: translateY(-2px); border-color: #ffdf9a75; }
 }
 @media (min-width:1280px) {
   /* Reserve a gutter for the two fixed dials at laptop widths. */
@@ -467,7 +509,7 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
   #active-bounties .home-activity-rail { gap: 10px; }
   #active-bounties .home-activity-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #work-with-basedare .opal-cap { top: 16px; right: 16px; width: 42px; height: 42px; }
-  #work-with-basedare .opal-roles > div > :is(a,article) > div:first-of-type { padding-right: 40px; }
+  #work-with-basedare .opal-role-card > div:first-of-type { padding-right: 40px; }
 }
 @media (max-width:767px) {
   .home-street #active-bounties { width: calc(100% + 24px); padding-inline: 0; margin-inline: -12px; }
@@ -484,7 +526,7 @@ button[aria-controls="dare-reward-summary"] > span:nth-of-type(2) { color: #ffe2
   #active-bounties .opal-availability p { font-size: .78rem; }
   .home-street #work-with-basedare,#markets > section { padding-inline: 0; }
   #work-with-basedare .opal-cap { right: 17px; top: 17px; width: 46px; height: 46px; }
-  #work-with-basedare .opal-roles > div > :is(a,article) > div:first-of-type { padding-right: 52px; }
+  #work-with-basedare .opal-role-card > div:first-of-type { padding-right: 52px; }
   #markets section > div > h2 { font-size: 1.76rem; }
 }
 @media (prefers-reduced-motion:reduce) {

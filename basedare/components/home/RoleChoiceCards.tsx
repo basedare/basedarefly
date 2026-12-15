@@ -17,7 +17,7 @@ export default function RoleChoiceCards() {
         <DiscoveryLink
           href="/earn?source=home-role"
           prefetch={false}
-          className={`group ${controlSoftCard} flex flex-col gap-3 border-yellow-300/25 p-5 text-left transition hover:border-yellow-300/45 sm:p-6`}
+          className={`opal-role-card ${controlSoftCard} flex flex-col gap-3 p-5 text-left sm:p-6`}
         >
           <span
             className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[radial-gradient(circle,rgba(245,197,24,0.22),transparent_70%)] blur-xl"
@@ -37,16 +37,16 @@ export default function RoleChoiceCards() {
               Pick a challenge. Check the brief and film your take.
             </p>
           </div>
-          <span className="relative mt-auto inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-[#f5c518]">
+          <span className="opal-role-cta relative mt-auto inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-[#f5c518]">
             See paid dares
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </span>
         </DiscoveryLink>
 
         {/* Anyone can post a dare; business enquiries stay accessible. */}
         <article
           aria-labelledby="home-business-brief"
-          className={`${controlSoftCard} flex flex-col gap-3 p-5 text-left sm:p-6`}
+          className={`opal-role-card ${controlSoftCard} flex flex-col gap-3 p-5 text-left sm:p-6`}
         >
           <span className="opal-cap relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-200/24 bg-cyan-300/[0.08] text-cyan-100">
             <Plus className="h-5 w-5" />
@@ -63,7 +63,7 @@ export default function RoleChoiceCards() {
             </p>
           </div>
           <div className="relative mt-auto grid gap-2">
-            <Link href="/create?sparkType=paid&source=home-mission-buyer" prefetch={false} className="bd-action bd-action--gold w-full !text-sm">Post a dare <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+            <Link href="/create?sparkType=paid&source=home-mission-buyer" prefetch={false} className="opal-role-cta bd-action bd-action--gold w-full !text-sm">Post a dare <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
           <Link href="/brands/portal?from=home" prefetch={false} className="relative inline-flex min-h-11 items-center text-sm font-bold text-cyan-100 underline decoration-cyan-100/30 underline-offset-4">Need a business dare? Get help →</Link>
           <p className="relative text-xs leading-5 text-white/60">No account or payment needed to enquire. Work starts only after agreement.</p>

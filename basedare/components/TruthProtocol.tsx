@@ -6,28 +6,28 @@ const principles = [
     icon: ShieldCheck,
     tone: "text-violet-200",
     detail:
-      "A staff QR and fresh GPS provide evidence of a venue visit. Paid submissions are reviewed against the dare’s requirements.",
+      "Where venue check-ins are enabled, sign in, scan the rotating QR shown by staff and allow a fresh location check.",
   },
   {
     title: "Settlement",
     icon: Coins,
     tone: "text-amber-200",
     detail:
-      "Funded paid dares use USDC escrow. Approval and payment are separate steps: check the payment status for confirmation.",
+      "Approval and payout are separate. For a paid dare, check its payment status to confirm a reward was sent.",
   },
   {
     title: "Network",
     icon: Layers3,
     tone: "text-violet-200",
     detail:
-      "Paid funding uses Base when payment checks pass. Free adventures and meetups do not require funding.",
+      "Free adventures don’t require funding. When paid dares are available, their rewards are funded in USDC on Base.",
   },
   {
     title: "Location",
     icon: MapPin,
     tone: "text-cyan-200",
     detail:
-      "Discover activities around real places. Optional adventure photos and clips appear publicly after review.",
+      "Find activities around real places. Adventure posts appear in public discovery only if you choose to share them and they pass review.",
   },
 ];
 
@@ -53,9 +53,9 @@ export default function TruthProtocol() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {principles.map(({ title, icon: Icon, tone, detail }) => (
-            <article key={title} className="bd-card p-5">
+            <article key={title} className="opal-trust-card bd-card p-5">
               <span
-                className={`bd-well inline-flex h-11 w-11 items-center justify-center rounded-2xl ${tone}`}
+                className={`opal-trust-icon bd-well inline-flex h-11 w-11 items-center justify-center rounded-2xl ${tone}`}
               >
                 <Icon size={21} aria-hidden="true" />
               </span>
