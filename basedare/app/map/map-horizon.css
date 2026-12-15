@@ -257,3 +257,47 @@ body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-guide-control
 @media(max-width:767px){
   .atlas-free-ideas-sheet{top:auto;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);max-height:min(78dvh,46rem)}
 }
+/* One wordmark in the normal shell; fullscreen-only branding is rendered by AtlasMapHeader. */
+.bd-atlas-map .atlas-map-switch { margin-inline-start:auto }
+
+/* A renderer failure is informational, not a blocking modal. */
+.bd-atlas-map .atlas-map-unavailable {
+  position:absolute;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(340px,calc(100% - 2 * var(--atlas-edge)));padding:14px 16px;
+  border:1px solid #a5a6ce55;border-radius:18px;background:#141526f2;
+  color:#e7e5f4;font-size:.85rem;line-height:1.45;text-align:center;pointer-events:none;
+}
+.bd-atlas-map .atlas-map-unavailable-title { color:#fff;font-weight:800;font-size:1rem }
+.bd-atlas-map .atlas-map-unavailable button {
+  min-height:44px;margin-top:6px;padding-inline:12px;border:1px solid #95e6f762;
+  border-radius:12px;color:#def8ff;background:#1c283b;pointer-events:auto
+}
+.bd-atlas-map .basedare-maplibre-map[data-atlas-renderer="unavailable"] .map-navigation-controls { display:none }
+.bd-atlas-map .atlas-place-actions:has(> :only-child){grid-template-columns:1fr}
+
+/* Keep the physical button faces, not the old shared desktop console shell. */
+body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .atlas-adventure-controls {
+  gap:8px !important;padding:0;border:0;border-radius:0;background:none;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none
+}
+body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .atlas-adventure-controls::before { content:none }
+.bd-atlas-map .atlas-adventure-controls > button { min-height:44px }
+
+/* Same screen-space selection reticle as land pins, with the original wave artwork. */
+.bd-atlas-map .basedare-maplibre-map .basedare-maplibre-marker--surf-break:has(> .surf-break-map-marker.is-atlas-selected){z-index:13}
+.bd-atlas-map .basedare-maplibre-map .surf-break-map-marker.is-atlas-selected{min-height:44px}
+.bd-atlas-map .basedare-maplibre-map .surf-break-map-marker.is-atlas-selected .atlas-select-anchor{bottom:50%}
+.bd-atlas-map .basedare-maplibre-map .surf-break-map-marker.is-atlas-selected .surf-break-map-label{
+  top:-15px;max-width:min(154px,45vw);padding:4px 7px;border:1px solid #fecd6f82;border-radius:7px;
+  color:#ffe294;background:#1a121bf2;box-shadow:none;text-shadow:none;
+  font:800 .81rem/1.22 var(--font-figtree),system-ui,sans-serif;letter-spacing:0;text-transform:none
+}
+.bd-atlas-map .basedare-maplibre-map .surf-break-map-marker.is-atlas-selected .surf-swell-flow{
+  width:32px;height:29px;bottom:14px;z-index:4;opacity:1;transform:translateX(-50%) scale(1.16)
+}
+.bd-atlas-map .basedare-maplibre-map[data-zoom-band="far"] .surf-break-map-marker.is-atlas-selected .surf-swell-flow{
+  transform:translateX(-50%) scale(1.28)
+}
+.bd-atlas-map .basedare-maplibre-map[data-map-moving="true"] .surf-break-map-marker.is-atlas-selected .surf-swell-flow{
+  display:block !important;filter:none
+}

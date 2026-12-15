@@ -184,7 +184,7 @@ export default function AdventureMapOverlay({
           closeAtlasGuide();
         }
       }} className="map-guide-controls pointer-events-none absolute left-3 top-3 z-[15] flex max-w-[min(22rem,calc(100%-5.25rem))] flex-col items-start gap-2 md:left-5 md:top-5">
-        <div className="pointer-events-auto hidden flex-wrap items-center gap-2 md:flex">
+        <div className="atlas-adventure-controls pointer-events-auto hidden flex-wrap items-center gap-2 md:flex" role="group" aria-label="Adventure tools">
           <button
             type="button"
             aria-pressed={enabled}
@@ -228,7 +228,7 @@ export default function AdventureMapOverlay({
             <button
               type="button"
               onClick={onExploreSecrets}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-violet-200/22 bg-[linear-gradient(180deg,rgba(41,24,64,0.92),rgba(8,7,17,0.95))] px-3 text-[9px] font-black uppercase tracking-[0.11em] text-violet-50 shadow-[0_10px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl transition hover:border-violet-100/36"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-violet-200/22 bg-[linear-gradient(180deg,rgba(41,24,64,0.92),rgba(8,7,17,0.95))] px-3 text-[9px] font-black uppercase tracking-[0.11em] text-violet-50 shadow-[0_10px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl transition hover:border-violet-100/36"
             >
               <span
                 className="adventure-sprite adventure-sprite--rumor-mini"

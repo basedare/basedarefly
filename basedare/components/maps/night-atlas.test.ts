@@ -7,7 +7,9 @@ import type { StyleSpecification } from 'maplibre-gl';
 import { getAdventurePlaceSprite } from '../../lib/map-adventure-policy';
 import { MEETUP_TYPES, MEETUP_TYPE_GLYPH, createMeetupMarkerHtml } from '../../lib/meetups';
 import { getNightAtlasCoast, NIGHT_ATLAS_COAST_HALO_ID, NIGHT_ATLAS_COAST_ID } from './night-atlas-style';
-import { NIGHT_ATLAS_RETICLE } from './atlas-selection';
+import { createAtlasSurfBreakMarkerHtml, NIGHT_ATLAS_RETICLE, selectedAtlasSurfBreak } from './atlas-selection';
+import { scopeAtlasFallbackRows } from './atlas-fallback';
+import { SIARGAO_SURF_BREAK_POINTS } from '../../lib/siargao-surf-breaks';
 import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
 
 const style: StyleSpecification = {
@@ -77,6 +79,37 @@ test('key signal examples use actual map labels and never present an active payo
     assert.ok(createMeetupMarkerHtml({ type, happeningNow: true }).includes('data-now="true"'));
     assert.ok(createMeetupMarkerHtml({ type, happeningNow: false }).includes(MEETUP_TYPE_GLYPH[type]));
   }
+});
+
+test('renderer fallback has area-local rows and does not block meaningful controls', () => {
+  const fallback = { lat: -33.86, lng: 151.21 };
+  const candidate = { id: 'known-sydney-place', latitude: -33.87, longitude: 151.22 };
+  assert.deepEqual(scopeAtlasFallbackRows([...SIARGAO_SURF_BREAK_POINTS, candidate], fallback, 25), [candidate]);
+  assert.deepEqual(scopeAtlasFallbackRows(SIARGAO_SURF_BREAK_POINTS, fallback, 25), []);
+  assert.ok(scopeAtlasFallbackRows(SIARGAO_SURF_BREAK_POINTS, { lat: 9.7905, lng: 126.158 }, 25).some(p => p.id === 'tuason'));
+  const source = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const ui = fs.readFileSync('components/maps/AtlasDiscoveryUI.tsx', 'utf8');
+  const css = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.ok(source.includes('!mapReady && !atlasBrowserFallback'));
+  assert.ok(source.includes('standalone={isImmersiveMobile}'));
+  assert.ok(source.includes('scopeAtlasFallbackRows(SIARGAO_SURF_BREAK_POINTS, atlasBrowseArea, discoveryArea.radiusKm)'));
+  assert.match(ui, /standalone \? <Link className="atlas-wordmark"/);
+  assert.match(css, /\.atlas-map-unavailable\s*\{[^}]*pointer-events:none/);
+  assert.match(css, /\.atlas-map-unavailable button\s*\{[^}]*pointer-events:auto/);
+  assert.match(css, /\.atlas-adventure-controls\s*\{[^}]*box-shadow:none/);
+});
+
+test('a selected canonical reef gets one lifted marker with the shared reticle; Cloud 9 land stays distinct', () => {
+  assert.equal(selectedAtlasSurfBreak({ slug: 'tuason-point' })?.id, 'tuason');
+  assert.equal(selectedAtlasSurfBreak({ slug: 'cloud-9-boardwalk' }), undefined);
+  assert.equal(selectedAtlasSurfBreak({ slug: 'cloud-9-boardwalk', surfBreakPresentationId: 'cloud-9' })?.id, 'cloud-9');
+  assert.equal(selectedAtlasSurfBreak(null), undefined);
+  assert.ok(createAtlasSurfBreakMarkerHtml('Tuason', true).includes(NIGHT_ATLAS_RETICLE));
+  assert.ok(createAtlasSurfBreakMarkerHtml('Tuason', true).includes('surf-break-map-label">Tuason'));
+  assert.doesNotMatch(createAtlasSurfBreakMarkerHtml('Tuason', false), /atlas-select-anchor|is-atlas-selected/);
+  const source = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  assert.ok(source.includes('!selectedPlace || activeAtlasSurfBreak ||'));
+  assert.ok(source.includes('selected: activeAtlasSurfBreak?.id === point.id'));
 });
 
 test('the selected marker uses a decorative thin ring, quiet under map motion and reduced motion', () => {
