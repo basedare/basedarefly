@@ -17,6 +17,15 @@ test('exact home horizon stylesheet and orb changes run discovery regressions', 
   const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
   assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
 });
+test('homepage trust copy runs discovery, payment language and public sharing regressions', () => {
+  const plan = planChangedChecks(['components/TruthProtocol.tsx'], suites);
+  assert.equal(plan.passed, true);
+  assert.deepEqual(plan.suites, ['dare-loop', 'discovery', 'safety', 'social']);
+  for (const script of ['test:dare-loop', 'test:discovery', 'test:adventure-sharing:db', 'safety:static']) {
+    assert.ok(plan.scripts.includes(script), script);
+  }
+  assert.deepEqual(planChangedChecks(['components/TruthProtocolExtra.tsx'], suites).uncovered, ['components/TruthProtocolExtra.tsx']);
+});
 test('exact public place Atlas paths select discovery, social and business regressions', () => {
   const exact = ['page.tsx', 'venue-atlas.module.css', 'venue-atlas.ts'].map(file => 'app/venues/[slug]/' + file);
   for (const file of exact) {
