@@ -114,9 +114,9 @@ export default function Navbar() {
   return (
     <>
       {/* === NAVBAR (Z-50 to stay above everything) === */}
-      <nav className="fixed top-0 left-0 right-0 z-50 overflow-x-hidden px-4 py-4 md:px-6">
+      <nav data-home-blend={pathname === "/" && !isControlMode ? "" : undefined} className="fixed top-0 left-0 right-0 z-50 overflow-x-hidden px-4 py-4 md:px-6">
         <div
-          className={styles.backdrop}
+          className={styles.backdrop} data-nav-shade=""
           aria-hidden="true"
         />
         <div className="relative z-10 mx-auto flex max-w-[92rem] items-center justify-between gap-2 md:gap-4">

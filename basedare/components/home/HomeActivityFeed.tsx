@@ -1,6 +1,7 @@
 'use client';
 import { ACTIVITY_TYPE_LABELS } from '@/lib/product-copy';
 
+import AdventureCover from '@/components/adventures/AdventureCover';
 import AdventurePreferenceControls from '@/components/adventures/AdventurePreferenceControls';
 import FeaturedSiargaoChallenge from '@/components/adventures/FeaturedSiargaoChallenge';
 import SharedAdventures from '@/components/adventures/SharedAdventures';
@@ -138,11 +139,11 @@ export default function HomeActivityFeed({ availability, category }: { availabil
       <p className="mt-2 text-sm leading-6 text-white/60">{active.area.label} · Pick up where you left off. This free adventure doesn’t earn money or verified points.</p>
       <Link className="bd-action bd-action--gold mt-4 !text-sm" href={adventureHref(active.activityId, active.placeSlug, active.area)} onClick={() => recordOpen(active.activityId, 'adventure_resume')}>Continue adventure <ArrowRight size={16} aria-hidden="true" /></Link>
     </div> : null}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <div className="opal-area mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-sm font-bold text-cyan-100"><MapPin size={15} className="shrink-0" aria-hidden="true" />{area.label}</p><p className="mt-0.5 pl-5 text-xs text-white/60">Within {area.radiusKm} km</p></div>
       <Link href={mapHref} className="bd-action bd-action--cyan shrink-0 gap-2 !px-3 !text-xs"><MapPin size={15} aria-hidden="true" />Open map <ArrowRight size={13} aria-hidden="true" /></Link>
     </div>
-    <div className="mb-3 flex flex-wrap gap-2 text-xs">
+    <div className="opal-location mb-3 flex flex-wrap gap-2 text-xs">
         <button type="button" aria-pressed={siargaoSelected} className={`premium-filter-chip home-area-button flex-1 rounded-xl gap-1.5 px-3 sm:flex-none ${siargaoSelected ? 'premium-filter-chip--active' : ''}`} onClick={() => {
           requestedLocation.current = false;
           setShowLocationError(false);
@@ -166,7 +167,7 @@ export default function HomeActivityFeed({ availability, category }: { availabil
         })}
       </div>
     </div>
-    {(filter === 'ALL' || filter === 'EARN') ? <section className="mb-5" aria-label="Paid dares nearby">
+    {(filter === 'ALL' || filter === 'EARN') ? <section className="opal-paid mb-5" aria-label="Paid dares nearby">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-lg font-black text-white">{category === 'ALL' ? 'Paid dares nearby' : `${category} dares nearby`}</h3>
         <Link href="/earn" className="min-h-11 content-center text-xs font-bold text-yellow-100">All paid dares →</Link>
@@ -181,7 +182,7 @@ export default function HomeActivityFeed({ availability, category }: { availabil
           <p className="mt-2 line-clamp-3 text-sm text-white/60">{dare.description}</p>
           <div className="mt-auto"><Link href={`/earn/${encodeURIComponent(dare.shortId)}`} onClick={() => recordOpen(dare.shortId, 'paid_dare')} className={`${actionClass} bd-action--gold w-full`}>Do this <ArrowRight size={14} aria-hidden="true" /></Link></div>
         </article>)}
-      </ActivityRail> : <div className="rounded-2xl border border-amber-200/10 bg-black/20 px-3 py-3">
+      </ActivityRail> : <div className="opal-availability rounded-2xl border border-amber-200/10 bg-black/20 px-3 py-3">
         <div className="flex items-start gap-2.5"><Sparkles size={17} className="mt-0.5 shrink-0 text-amber-200" aria-hidden="true" /><div className="min-w-0"><p role="status" className="text-sm font-bold text-white/85">{availability === 'unavailable' ? 'Couldn’t check funded dares right now.' : !funded || !areaReady ? 'Checking paid dares…' : 'No funded dares here yet.'}</p>
         {funded && areaReady ? <p className="mt-1 text-xs leading-5 text-white/60">Check back for the next drop or explore the map.</p> : null}</div></div>
       </div>}
@@ -223,6 +224,7 @@ export default function HomeActivityFeed({ availability, category }: { availabil
       <p className="mt-3 text-[11px] text-white/45">{post.sourceAttribution}</p>
       <Link className={actionClass} href={post.venueSlug ? `/map?place=${encodeURIComponent(post.venueSlug)}&source=home-activity` : '/community'} onClick={() => recordOpen(post.id, 'local_post')}>See place and details <ArrowRight size={14} /></Link>
     </article>)}{ideas.map((idea) => <article key={idea.id} className={cardClass}>
+      {idea.cover ? <div className="opal-cover"><AdventureCover activity={idea} /></div> : null}
       <p className="text-[10px] font-black uppercase tracking-widest text-violet-200/80">Free activity · {idea.minutes} min</p>
       <h4 className="mt-3 text-xl font-black leading-tight text-white">{idea.title}</h4>
       <p className="mt-3 text-sm text-white/60">{idea.summary}</p>

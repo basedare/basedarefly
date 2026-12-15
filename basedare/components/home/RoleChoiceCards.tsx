@@ -9,10 +9,8 @@ import DiscoveryLink from '@/components/DiscoveryLink';
  */
 export default function RoleChoiceCards() {
   return (
-    <div className="w-full">
-      <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[#f5c518]/70">
-        Your move
-      </p>
+    <div className="opal-roles w-full">
+      <h2>Your move</h2>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {/* Show paid dares before profile setup. */}
@@ -25,18 +23,18 @@ export default function RoleChoiceCards() {
             className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[radial-gradient(circle,rgba(245,197,24,0.22),transparent_70%)] blur-xl"
             aria-hidden="true"
           />
-          <span className="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-yellow-300/30 bg-yellow-300/[0.12] text-[#f5c518]">
+          <span className="opal-cap relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-yellow-300/30 bg-yellow-300/[0.12] text-[#f5c518]">
             <Sparkles className="h-5 w-5" />
           </span>
           <div className="relative">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-yellow-200/70">
-              Play & earn
+              For players
             </p>
             <h3 className="mt-1 text-xl font-black italic tracking-[-0.02em] text-white sm:text-2xl">
               Do a dare
             </h3>
             <p className="mt-2 text-sm font-bold leading-6 text-white/64">
-              Pick a challenge. Film it. Get paid after approval.
+              Pick a challenge. Check the brief and film your take.
             </p>
           </div>
           <span className="relative mt-auto inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.16em] text-[#f5c518]">
@@ -50,7 +48,7 @@ export default function RoleChoiceCards() {
           aria-labelledby="home-business-brief"
           className={`${controlSoftCard} flex flex-col gap-3 p-5 text-left sm:p-6`}
         >
-          <span className="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-200/24 bg-cyan-300/[0.08] text-cyan-100">
+          <span className="opal-cap relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-200/24 bg-cyan-300/[0.08] text-cyan-100">
             <Plus className="h-5 w-5" />
           </span>
           <div className="relative">
@@ -61,7 +59,7 @@ export default function RoleChoiceCards() {
               Post a dare
             </h3>
             <p className="mt-2 text-sm font-bold leading-6 text-white/64">
-              Set the challenge. Fund the reward. See what happens.
+              Describe the challenge and spell out what counts as proof.
             </p>
           </div>
           <div className="relative mt-auto grid gap-2">

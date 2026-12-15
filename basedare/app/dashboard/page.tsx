@@ -1,4 +1,5 @@
 'use client';
+import './activity-glass.css';
 import React, { useState, useEffect, useRef } from "react";
 import Link from "@/components/DiscoveryLink";
 import { useRouter } from "next/navigation";
@@ -1245,11 +1246,11 @@ export default function Dashboard() {
       <HoneyGooAccent className="absolute right-4 top-0" size="sm" />
       <p className="bd-page-kicker mb-3">Your dares</p>
       <h1 className="bd-page-title">Your activity</h1>
-      <p className="bd-page-copy mt-3">Do the dare. Film it. Get paid. Sign in to see your dares and rewards.</p>
+      <p className="bd-page-copy mt-3">Sign in to see your dares, progress and recorded rewards.</p>
       <button className="bd-action bd-action--gold mt-5" onClick={handleConnect} disabled={isConnecting}>{isConnecting ? 'Connecting…' : 'Sign in'}</button>
       <Link href="/earn" className="bd-action mt-3 ml-2">Find paid dares →</Link>
     </section>
-    <div className="mt-5 grid gap-3 sm:grid-cols-2">{[
+    <div className="activity-guest-choices mt-5 grid gap-3 sm:grid-cols-2">{[
       ['/earn','Find paid dares','See available dares and real rewards before signing in.'],
       ['/now','Find something to do','Explore current plans and free activities.'],
       ['/missions','Private mission links','Continue a mission from its saved link.'],
@@ -1269,8 +1270,8 @@ export default function Dashboard() {
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_14%_0%,rgba(250,204,21,0.12),transparent_32%),radial-gradient(circle_at_88%_100%,rgba(168,85,247,0.1),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.05)_0%,transparent_36%,transparent_72%,rgba(0,0,0,0.24)_100%)]" />
           <HoneyGooAccent className="absolute right-5 top-[-2px] hidden xl:block" size="md" />
           <div className="relative flex flex-col gap-5">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0">
+            <div className="activity-header flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div className="activity-summary min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={sectionLabelClass}>Your dares</span>
                   {isConnected && address ? (
@@ -1317,9 +1318,9 @@ export default function Dashboard() {
                 <Link href="/earn" className="bd-action bd-action--gold mt-4">Find paid dares →</Link>
 
                 {isConnected && userTag ? (
-                  <div className={`${insetCardClass} mt-4 px-4 py-4 sm:px-5`}>
+                  <div className={`${insetCardClass} activity-identity mt-4 px-4 py-4 sm:px-5`}>
                     <div className="flex items-center gap-4">
-                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full border border-white/15 bg-[linear-gradient(135deg,rgba(168,85,247,0.95),rgba(250,204,21,0.9))] shadow-[0_16px_34px_rgba(0,0,0,0.32)] sm:h-24 sm:w-24">
+                      <div className="activity-avatar h-20 w-20 shrink-0 overflow-hidden rounded-full border border-white/15 bg-[linear-gradient(135deg,rgba(168,85,247,0.95),rgba(250,204,21,0.9))] shadow-[0_16px_34px_rgba(0,0,0,0.32)] sm:h-24 sm:w-24">
                         {dashboardAvatarUrl ? (
                           <img
                             src={dashboardAvatarUrl}
@@ -1366,7 +1367,7 @@ export default function Dashboard() {
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="activity-actions flex flex-wrap gap-2">
                 {isConnected ? (
                   <>
                     {creatorProfileHref ? (
@@ -1433,7 +1434,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <nav aria-label="Your activity sections" className="order-1 mb-5 flex flex-wrap gap-2">
+        <nav aria-label="Your activity sections" className="activity-sections order-1 mb-5 flex flex-wrap gap-2">
           <Link href="/action-center" className="bd-action">Your submissions</Link><Link href="/my-dares" className="bd-action">Your posted dares</Link><Link href="/now" className="bd-action">Plans</Link><Link href="/missions" className="bd-action">Saved</Link>
         </nav>
         <div className="order-3 mb-6"><AdventurePassportEntry /><SavedSocialPanel /></div>
