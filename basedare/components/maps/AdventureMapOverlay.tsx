@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import Link from 'next/link';
 import PlanShareButton from '@/components/community/PlanShareButton';
-import { usePeeBearDialogue } from '@/hooks/usePeeBearDialogue';
 import { isSiargaoVenueFeaturedOnNight } from '@/lib/siargao-nightlife';
 import Image from "next/image";
 import {
@@ -23,7 +22,6 @@ import type { AdventureSpriteKind } from "@/lib/map-adventure-policy";
 import type { SiargaoSurfSignal } from "@/lib/siargao-surf-signal";
 import { rankTonightActivities } from "@/lib/tonight-recommendations";
 import { formatRecommendationTime, solarElevation } from "@/lib/recommendation-policy";
-import MapFreeAdventures from './MapFreeAdventures';
 import type { ActivityArea } from '@/lib/home-activities';
 import MapSurfGuide from "./MapSurfGuide";
 import { getSiargaoNightGuide, getSiargaoNightGuideForWeekday, type SiargaoWeekday } from "@/lib/siargao-nightlife";
@@ -100,13 +98,6 @@ const INTENT_OPTIONS: Array<{
   },
 ];
 
-const PEEBEAR_FIELD_LINES = [
-  "Tap a named place for its lore.",
-  "Purple stones are reviewed local rumors.",
-  "Brighter halos mean more verified activity.",
-  "Zoom closer and the hidden details come into focus.",
-];
-
 function getActivityMeta(activity: TonightActivity, now: Date, timeZone?: string) {
   const start = activity.startsAt ? new Date(activity.startsAt).getTime() : null;
   const timing = start == null ? "Available brief" : start > now.getTime()
@@ -149,8 +140,6 @@ export default function AdventureMapOverlay({
   surfSignal,
   siargaoGuideAvailable = true,
 }: AdventureMapOverlayProps) {
-  const [guideLineIndex, setGuideLineIndex] = useState(0);
-  const [guideSpeechOpen, setGuideSpeechOpen] = useState(false);
   const [surfPanelOpen, setSurfPanelOpen] = useState(false);
   const currentNight = getSiargaoNightGuide(now);
   const nightGuide = selectedNight ? getSiargaoNightGuideForWeekday(selectedNight) : currentNight;
@@ -169,79 +158,20 @@ export default function AdventureMapOverlay({
   const focalActivity = rankedActivities[0]?.item ?? null;
   const focalReason = rankedActivities[0]?.assessment.reason ?? null;
   const scheduledTonightCount = scheduledTonightActivities.length;
-  const goingCount = scheduledTonightActivities.reduce((total, activity) => total + (activity.goingCount ?? 0), 0);
   const surfDaylight = (
     (solarElevation(now, 9.803, 126.159) ?? -90) > 0 &&
     (solarElevation(new Date(now.getTime() + 45 * 60_000), 9.803, 126.159) ?? -90) > 0
   );
   const showSurfPanel = siargaoGuideAvailable && surfPanelOpen && !panelOpen && !guideOpen;
-  const showSurfSignal = siargaoGuideAvailable && Boolean(surfSignal) && (showSurfPanel || (intent === "discover" && surfDaylight));
   const showPanel = enabled && panelOpen && !obscured;
   const showIntentCard = !obscured && !panelOpen && !intent && guideOpen;
   const showRecommendationCard = !obscured && !panelOpen && Boolean(intent) && guideOpen;
-  const showGuideDock = (enabled || guideSpeechOpen) && !obscured && !showSurfPanel;
-  const guideLines = useMemo(() => {
-    const personalLine =
-      showSurfPanel
-        ? surfDaylight
-          ? "Check the surf model, then open a break or Kanaway for boat access. Confirm conditions locally."
-          : "Let’s plan a daylight session. You can still browse the breaks and tides tonight."
-        : intent === "meet"
-        ? goingCount > 0
-          ? `${goingCount} RSVPs across scheduled public activities nearby.`
-          : "I’ll show public activities when people opt in."
-        : intent === "now"
-        ? focalActivity
-          ? `${focalActivity.title} fits this time window.`
-          : "I’m checking nearby options that fit the time of day."
-        : intent === "tonight"
-        ? focalActivity && !browsingAnotherNight
-          ? `${focalActivity.title} is scheduled for tonight.`
-          : siargaoGuideAvailable ? `${nightGuide.headline} is the usual ${nightGuide.weekday} rhythm.` : "Let’s check published plans for tonight nearby."
-        : intent === "discover"
-        ? "Purple stones mark reviewed clues, not random pins."
-        : "Tell me what would make your next two hours better.";
-
-    return [
-      personalLine,
-      ...((siargaoGuideAvailable && !showSurfPanel && (panelOpen || intent === "tonight")) ? [`${nightGuide.lateVenue} is usually the late option, ${nightGuide.lateHoursLabel}. Check with the host; this is a weekly pattern, not a confirmed event.`] : []),
-      ...(surfSignal && showSurfSignal
-        ? [`Offshore model: ${surfSignal.headline} ${surfSignal.guidance}`]
-        : []),
-      trailCount > 0
-        ? `Your trail remembers ${trailCount} verified ${
-            trailCount === 1 ? "place" : "places"
-          }.`
-        : "Your first verified place will start a permanent trail.",
-      ...PEEBEAR_FIELD_LINES,
-    ];
-  }, [
-    focalActivity,
-    siargaoGuideAvailable,
-    browsingAnotherNight,
-    panelOpen,
-    nightGuide.lateVenue,
-    nightGuide.lateHoursLabel,
-    goingCount,
-    intent,
-    nightGuide.headline,
-    nightGuide.weekday,
-    surfSignal,
-    showSurfSignal,
-    showSurfPanel,
-    surfDaylight,
-    trailCount,
-  ]);
-
-  const guideText = guideLines[guideLineIndex % guideLines.length];
-  const dialogue = usePeeBearDialogue(guideText, showGuideDock && (guideSpeechOpen || showPanel) && !showIntentCard);
   const tonightPlaces = siargaoGuideAvailable ? nightPlaces.filter(p => isSiargaoVenueFeaturedOnNight(p.name,p.slug,nightGuide.weekday)).slice(0,5) : [];
 
   const guideEntryRef = useRef<HTMLDivElement>(null);
   const lastGuideRef = useRef<HTMLButtonElement | null>(null);
   const closeAtlasGuide = () => {
     setSurfPanelOpen(false);
-    setGuideSpeechOpen(false);
     onPanelOpenChange(false);
     onGuideOpenChange(false);
     lastGuideRef.current?.focus({ preventScroll: true });
@@ -330,7 +260,6 @@ export default function AdventureMapOverlay({
             onDismissSelection();
             onPanelOpenChange(false);
             onGuideOpenChange(false);
-            setGuideSpeechOpen(false);
             setSurfPanelOpen(!showSurfPanel || obscured);
           }} className="min-h-11 rounded-full border border-cyan-200/25 bg-[#091822]/95 px-3 text-[10px] font-black text-cyan-50 shadow-lg"><Waves className="mr-1.5 inline h-3.5 w-3.5" />Surf</button> : null}
           <button type="button" aria-expanded={showPanel} onClick={() => {
@@ -339,8 +268,6 @@ export default function AdventureMapOverlay({
             onGuideOpenChange(false);
             if (!enabled) onToggle();
             setSelectedNight(null);
-            setGuideLineIndex(0);
-            setGuideSpeechOpen(true);
             onPanelOpenChange(!showPanel);
           }} className="min-h-11 rounded-full border border-cyan-200/25 bg-[#091822]/95 px-3 text-[10px] font-black text-cyan-50 shadow-lg"><MoonStar className="mr-1.5 inline h-3.5 w-3.5" />Tonight{scheduledTonightCount > 0 ? ` · ${scheduledTonightCount}` : ""}</button>
           <button type="button" aria-label="Open PeeBear suggestions" aria-expanded={showIntentCard} onClick={() => {
@@ -350,10 +277,8 @@ export default function AdventureMapOverlay({
             onIntentChange(null);
             onGuideOpenChange(true);
             if (!enabled) onToggle();
-            setGuideSpeechOpen(false);
           }} className="min-h-11 rounded-full border border-[#f5c518]/25 bg-[#211b0d]/95 px-3 text-[10px] font-black text-[#fff0a8] shadow-lg">Ask PeeBear</button>
         </div>
-        {!obscured ? <MapFreeAdventures area={adventureArea} now={now} /> : null}
         {showSurfPanel && !obscured ? <MapSurfGuide surfSignal={surfSignal} daylight={surfDaylight} onSelectPlace={onSelectPlace} onClose={closeAtlasGuide} /> : null}
 
         {showIntentCard ? (
@@ -361,7 +286,6 @@ export default function AdventureMapOverlay({
             <div className="sticky -top-3 z-10 -mx-1 mb-3 flex items-center justify-between gap-2 rounded-2xl bg-[#10121d]/95 px-1 py-1 backdrop-blur-xl sm:-top-4">
               <button type="button" onClick={() => {
                 setSurfPanelOpen(false);
-                setGuideSpeechOpen(false);
                 onPanelOpenChange(false);
                 onIntentChange(null);
                 onGuideOpenChange(false);
@@ -407,8 +331,6 @@ export default function AdventureMapOverlay({
                   if (!enabled) onToggle();
                   setSurfPanelOpen(false);
                   setSelectedNight(null);
-                  setGuideSpeechOpen(true);
-                  setGuideLineIndex(0);
                   onIntentChange("tonight");
                   onGuideOpenChange(false);
                   onPanelOpenChange(true);
@@ -596,8 +518,6 @@ export default function AdventureMapOverlay({
               Pick a night
               <select aria-label="Pick a night" value={selectedNight ?? "tonight"} onChange={(event) => {
                 setSelectedNight(event.target.value === "tonight" ? null : event.target.value as SiargaoWeekday);
-                setGuideLineIndex(0);
-                setGuideSpeechOpen(true);
               }} className="mt-1 block min-h-11 w-full rounded-xl border border-white/15 bg-[#101521] px-3 text-xs text-white">
                 <option value="tonight">Tonight · {currentNight.weekday}</option>
                 {(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as SiargaoWeekday[]).map((day) => <option key={day} value={day}>{day} · usual rhythm</option>)}
@@ -666,69 +586,6 @@ export default function AdventureMapOverlay({
         ) : null}
       </div>
 
-      {showGuideDock ? (
-        <div
-          className={`adventure-guide-dock pointer-events-auto absolute right-4 z-[16] max-w-[min(20rem,calc(100%-2rem))] items-end gap-2 text-left transition-[bottom] duration-200 md:right-6 ${
-            showIntentCard ? "hidden md:flex" : "flex"
-          } ${
-            obscured
-              ? "bottom-28"
-              : "bottom-[calc(6.5rem+env(safe-area-inset-bottom))] xl:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"
-          }`}
-        >
-          {enabled && !guideOpen && !showPanel && !obscured ? (
-            <button
-              type="button"
-              onClick={() => {
-                setGuideSpeechOpen(false);
-                setSurfPanelOpen(false);
-                onPanelOpenChange(false);
-                onIntentChange(null);
-                onGuideOpenChange(true);
-              }}
-              aria-label="Open the PeeBear guide"
-              className="adventure-guide-ask bd-action bd-action--goldquiet mb-1 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-[#f5c518]/24 bg-[linear-gradient(180deg,rgba(35,28,12,0.94),rgba(7,8,15,0.97))] px-3 text-[9px] font-black uppercase tracking-[0.12em] text-[#fff0a8] shadow-[0_14px_30px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl transition hover:border-[#f5c518]/42"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-cyan-200" />
-              Ask PeeBear
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              if (showIntentCard) {
-                onGuideOpenChange(false);
-                setGuideSpeechOpen(true);
-                return;
-              }
-              if (dialogue.speaking) { dialogue.finish(); return; }
-              setGuideSpeechOpen(true);
-              if (guideSpeechOpen) {
-                setGuideLineIndex((current) => (current + 1) % guideLines.length);
-              }
-            }}
-            aria-label={`${guideText} ${dialogue.speaking ? "Show the whole hint" : "Get another hint"}`}
-            className="flex items-end gap-2 text-left"
-          >
-            {(guideSpeechOpen || showPanel) && !showIntentCard ? (
-              <span className="adventure-guide-speech mb-2 max-w-[12rem] rounded-[17px] border border-cyan-100/18 bg-[linear-gradient(180deg,rgba(15,24,37,0.96),rgba(5,7,14,0.98))] px-3 py-2 text-[10px] font-bold leading-4 text-cyan-50/86 shadow-[0_16px_34px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.09)] backdrop-blur-xl sm:max-w-[15rem]">
-                <span className="sr-only">{guideText}</span><span aria-hidden="true" className="relative block"><span className="invisible">{guideText}</span><span className="absolute inset-0">{dialogue.visible}<span className="ml-1 text-yellow-200">{dialogue.speaking ? '·' : '▾'}</span></span></span>
-              </span>
-            ) : null}
-            <span className="adventure-guide-orb shrink-0" aria-hidden="true">
-              <Image
-                src="/assets/peebear-head.webp"
-                alt=""
-                width={1200}
-                height={670}
-                unoptimized
-                className={`adventure-guide-face ${dialogue.speaking ? "peebear-speaking" : ""}`}
-              />
-              <span className="adventure-guide-orb__spark" />
-            </span>
-          </button>
-        </div>
-      ) : null}
     </>
   );
 }

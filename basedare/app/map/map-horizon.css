@@ -176,13 +176,11 @@ body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-navigation-co
   transform:none;
 }
 .bd-atlas-map .basedare-maplibre-map[data-atlas-guides="false"] .map-guide-controls,
-.bd-atlas-map .basedare-maplibre-map[data-atlas-guides="false"] .adventure-guide-dock,
-.bd-atlas-map .basedare-maplibre-map[data-atlas-list="true"] .map-guide-controls,
-.bd-atlas-map .basedare-maplibre-map[data-atlas-list="true"] .adventure-guide-dock{display:none}
+.bd-atlas-map .basedare-maplibre-map[data-atlas-list="true"] .map-guide-controls{display:none}
 body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-guide-controls{
   top:calc(var(--atlas-top) + 119px);left:var(--atlas-edge);
 }
-.bd-atlas-map .atlas-guides-button{left:auto;right:calc(var(--atlas-edge) + 132px)}
+.bd-atlas-map .atlas-guides-button{left:auto;right:calc(var(--atlas-edge) + 151px)}
 .bd-atlas-map .atlas-orbit-popover button{min-height:44px;min-width:44px}
 .bd-atlas-map .atlas-idea-button,.bd-atlas-map .atlas-guides-button{padding-inline:11px}
 .bd-atlas-map .atlas-discovery-list .atlas-list-footer{display:flex;flex-wrap:wrap;gap:6px}
@@ -203,7 +201,7 @@ body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-guide-control
   .bd-atlas-map .atlas-discovery-list{top:calc(var(--atlas-top) + 117px)}
   body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map:has(.atlas-place-summary) .map-guide-controls{top:calc(var(--atlas-top) + 170px)}
   .bd-atlas-map .basedare-maplibre-map:has(.atlas-place-summary) .atlas-guides-button{top:calc(var(--atlas-top) + 117px);left:var(--atlas-edge);right:auto;bottom:auto}
-  .bd-atlas-map .basedare-maplibre-map:has(.atlas-place-summary) .atlas-idea-button{top:calc(var(--atlas-top) + 117px);bottom:auto;right:var(--atlas-edge)}
+  .bd-atlas-map .basedare-maplibre-map:has(.atlas-place-summary) .atlas-idea-button{top:calc(var(--atlas-top) + 117px);bottom:auto;left:calc(var(--atlas-edge) + 80px);right:auto}
   .bd-atlas-map .basedare-maplibre-map[data-map-preset="classic"][data-zoom-band="far"] .peebear-marker.is-active .adventure-place-object{scale:1.36}
 }
 @media(max-height:540px){
@@ -229,4 +227,33 @@ body.bd-map-route-active .bd-atlas-map .basedare-maplibre-map .map-guide-control
 }
 @media(max-width:359px){
   .bd-atlas-map .basedare-maplibre-map .atlas-guide-chips > button{padding-inline:7px;font-size:.72rem}
+}
+/* The old talking mascot is now a single on-demand entry in the map's quiet rail. */
+.bd-atlas-map .atlas-idea-button {
+  color:#faf5ff;touch-action:manipulation;
+  background:linear-gradient(156deg,#252039,#0f1122 73%);
+}
+.bd-atlas-map .atlas-idea-button:is(:hover,:focus-visible,[data-state="open"]){
+  border-color:#dfc2f989;background:#221b34;
+}
+@media(prefers-reduced-motion:no-preference){
+  .bd-atlas-map .atlas-idea-button .atlas-idea-bear{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+  .bd-atlas-map .atlas-idea-button:active .atlas-idea-bear{transform:scale(1.09)}
+}
+
+/* Scoped Radix portal. Both layers sit above the native fullscreen map. */
+.atlas-free-ideas-backdrop{position:fixed;inset:0;z-index:249;background:#050512bb}
+.atlas-free-ideas-sheet{
+  position:fixed;z-index:250;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(48rem,calc(100% - 1rem));max-height:min(84dvh,52rem);
+  background:radial-gradient(ellipse at top left,#302645 0%,#131020 34%,#0b0b14 68%);
+  box-shadow:0 24px 70px #0303118c,inset 0 1px #e8d6ff27;
+}
+.atlas-free-ideas-close{
+  position:absolute;right:8px;top:8px;display:grid;place-items:center;width:44px;height:44px;
+  border:1px solid #d9bff943;border-radius:14px;background:#d6bcff12;color:#f4e8ff;
+}
+.atlas-free-ideas-close:focus-visible{outline:2px solid #97faf0;outline-offset:2px}
+@media(max-width:767px){
+  .atlas-free-ideas-sheet{top:auto;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);max-height:min(78dvh,46rem)}
 }

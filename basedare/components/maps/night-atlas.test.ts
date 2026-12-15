@@ -107,3 +107,17 @@ test('map/list and compact discovery controls share the live selection and canon
   assert.match(scope, /map-command-header\{[^]*?display:none;position:absolute/);
   assert.match(scope, /data-zoom-band="far"[^]*?scale:1\.48/);
 });
+test('Free Ideas is a single user-opened sheet, with no talking dock or navigation takeover', () => {
+  const code = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const guide = fs.readFileSync('components/maps/AdventureMapOverlay.tsx', 'utf8');
+  const ideas = fs.readFileSync('components/maps/MapFreeAdventures.tsx', 'utf8');
+  const css = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.equal((code.match(/<MapFreeAdventures\b/g) ?? []).length, 1);
+  assert.doesNotMatch(guide, /adventure-guide-dock|usePeeBearDialogue|<MapFreeAdventures/);
+  for (const label of ['Surf', 'Tonight', 'Ask PeeBear']) assert.ok(guide.includes('>' + label));
+  assert.match(ideas, /<DialogTrigger asChild>[^]*?className="atlas-idea-button"[^]*?peebear-head\.webp[^]*?Free Ideas/);
+  assert.match(ideas, /<DialogPortal>[^]*?atlas-free-ideas-backdrop[^]*?atlas-free-ideas-sheet/);
+  assert.match(ideas, /CHAOS_QUESTS\.filter[^]*?All free adventures[^]*?Adjust time & mood/);
+  assert.match(ideas, /No account, upload or public post needed/);
+  assert.match(css, /prefers-reduced-motion:no-preference[^]*?\.atlas-idea-button:active \.atlas-idea-bear/);
+});

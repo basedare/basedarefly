@@ -134,6 +134,7 @@ import type { VenueLegend, VenueMemorySummary, VenueProfileSummary, VenueSession
 import { buildVenueActivationIntakeHref, buildVenueChallengeCreateHref } from '@/lib/venue-launch';
 import ProofReel from '@/components/maps/ProofReel';
 import MapLegend from '@/components/maps/MapLegend';
+import MapFreeAdventures from '@/components/maps/MapFreeAdventures';
 import { BOAT_CREW_SPRITE, MAP_RELIC_GLYPH } from '@/components/maps/map-symbols';
 import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID, NIGHT_ATLAS_COAST_HALO_ID } from '@/components/maps/night-atlas-style';
 import { NIGHT_ATLAS_RETICLE } from '@/components/maps/atlas-selection';
@@ -11030,6 +11031,13 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
     })),
   ] : [];
   const atlasArea = { lat: discoveryArea.lat, lng: discoveryArea.lng, label: discoveryArea.label, timeZone: discoveryArea.timeZone };
+  const withinDiscoveryArea = calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25;
+  const atlasGuideArea = {
+    lat: adventureCenter.latitude,
+    lng: adventureCenter.longitude,
+    label: withinDiscoveryArea ? discoveryArea.label : 'Selected map area',
+    timeZone: recommendationTimeZone ?? (withinDiscoveryArea ? discoveryArea.timeZone : undefined),
+  };
   const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
   const atlasSelectedSprite = selectedPlace ? getAdventurePlaceSprite({
     categories: selectedPlace.categories, venueName: selectedPlace.name, venueSlug: selectedPlace.slug,
@@ -11529,7 +11537,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
             <div className="adventure-map-atmosphere pointer-events-none absolute inset-0 z-[2]" aria-hidden="true" />
 
             <AdventureMapOverlay
-              adventureArea={{ lat: adventureCenter.latitude, lng: adventureCenter.longitude, label: calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25 ? discoveryArea.label : 'Selected map area', timeZone: recommendationTimeZone ?? (calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25 ? discoveryArea.timeZone : undefined) }}
+              adventureArea={atlasGuideArea}
               nightPlaces={nearbyPlaces.map(place => ({ id: place.id, slug: place.slug, name: place.name }))}
               enabled={adventureMode}
               panelOpen={adventurePanelOpen}
@@ -11681,9 +11689,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                       setAtlasGuidesOpen(true);
                     }
                   }}>Guides</button>
-                {discoveryReady ? <Link href={adventureHref(undefined, undefined, atlasArea)} className="atlas-idea-button" prefetch={false}>
-                  <Image src="/assets/peebear-head.webp" alt="" width={32} height={25} unoptimized />Free ideas
-                </Link> : null}
+                <MapFreeAdventures area={atlasGuideArea} now={recommendationNow} />
               </>
             )}
             {showStartProofDock ? (
