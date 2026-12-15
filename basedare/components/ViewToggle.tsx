@@ -19,7 +19,8 @@ export default function ViewToggle({ view, setView, categoryMode = false, allSel
   // Flip Chaos <-> Control with a crisp shared haptic. The old local
   // navigator.vibrate(15) was too weak to feel next to the rest of the app.
   const flip = () => {
-    triggerHaptic('impact');
+    // Home selection already fires one lighter pulse for a changed category.
+    if (!(categoryMode && homePosition)) triggerHaptic('impact');
     setView(allSelected || isControl ? 'FAN' : 'BUSINESS');
   };
 

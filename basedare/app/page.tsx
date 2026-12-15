@@ -1,6 +1,8 @@
 'use client';
 
-import { BASEDARE_INTRO } from '@/lib/product-copy';
+import './home-horizon.css';
+import { useVisualActivity } from '@/hooks/useVisualActivity';
+import { triggerHaptic } from '@/lib/mobile-haptics';
 
 import React, { Suspense, useState, useEffect, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -12,10 +14,9 @@ import Link from "next/link";
 import ViewToggle from "@/components/ViewToggle";
 import { LiquidInput } from "@/components/LiquidInput";
 import InitProtocolButton from "@/components/InitProtocolButton";
-import StreetAccent from '@/components/ui/StreetAccent';
 import HoneyGooAccent from "@/components/HoneyGooAccent";
 import HomeGridRadar from "@/components/home/HomeGridRadar";
-import HomeDareAvailability, { useHomeDareAvailability, type HomeDareAvailabilityResult } from "@/components/home/HomeDareAvailability";
+import { useHomeDareAvailability, type HomeDareAvailabilityResult } from "@/components/home/HomeDareAvailability";
 import RoleChoiceCards from "@/components/home/RoleChoiceCards";
 import MarketsSection from "@/components/home/MarketsSection";
 import DiscoveryLink from '@/components/DiscoveryLink';
@@ -51,22 +52,70 @@ const MatrixRain = dynamic(() => import("@/components/MatrixRain"));
 
 // Keep the actual headline and actions visible on the first paint, even while
 // the URL-aware home content hydrates. The original loader remains elsewhere.
-function HomeIntro({ ready = true, availability = null }: { ready?: boolean; availability?: HomeDareAvailabilityResult }) {
+function HomeIntro({ ready = true, availability = null, desktop = false }: {
+  ready?: boolean;
+  availability?: HomeDareAvailabilityResult;
+  desktop?: boolean;
+}) {
+  const { ref: stageRef, active } = useVisualActivity(true);
+  const [paused, setPaused] = useState(false);
+  const moving = ready && active && !paused;
   const IntroLink = ready ? DiscoveryLink : Link;
+  const inventory = availability && availability !== 'unavailable' ? availability : null;
+  const hasListings = !!inventory && inventory.listedCount > 0 && inventory.dares.some(dare => dare.remainingSlots > 0);
   return (
-    <div className="relative z-30 mx-auto max-w-3xl px-1 pt-4 text-center sm:px-4 md:pt-7" aria-label="Discover BaseDare">
-      <StreetAccent className="mx-auto mb-3 w-20" />
-      <h1 className="text-[clamp(1.9rem,8.2vw,4.5rem)] font-black italic uppercase leading-[0.98] tracking-[-0.045em] text-white">
-        Do the dare.<br /><span className="inline-block">Film it.</span>{' '}<span className="inline-block text-[#f5c518] drop-shadow-[0_2px_14px_rgba(245,197,24,0.18)]">Get paid.</span>
-      </h1>
-      <p className="mx-auto mt-4 max-w-lg text-sm font-semibold leading-6 text-white/75 sm:text-base">{BASEDARE_INTRO}</p>
-      <IntroLink href="/earn?source=home-intro" prefetch={false} className="bd-action bd-action--gold mt-5 px-6 !text-sm">Find paid dares →</IntroLink>
-      {ready ? <HomeDareAvailability presentation="summary" result={availability} /> : <p className="mx-auto mt-3 min-h-5 max-w-lg text-xs font-semibold leading-5 text-white/65" aria-hidden="true">Checking live dare rewards…</p>}
-      <nav aria-label="More ways to discover dares" className="mt-2 flex flex-wrap justify-center gap-x-6 text-sm font-semibold text-white/70">
-        <IntroLink href="/map?source=home-intro" prefetch={false} className="inline-flex min-h-11 items-center hover:text-yellow-100">Open the map <span className="ml-1" aria-hidden="true">↗</span></IntroLink>
-        <IntroLink href="/create" prefetch={false} className="inline-flex min-h-11 items-center hover:text-cyan-100">Post a dare <span className="ml-1" aria-hidden="true">↗</span></IntroLink>
-      </nav>
-    </div>
+    <section className="bd-horizon" data-moving={moving} data-paused={paused} aria-labelledby="home-headline">
+      <div ref={stageRef} className="bd-horizon__stage">
+        <div className="bd-horizon__sky" aria-hidden="true" />
+        <div className="bd-horizon__light" aria-hidden="true" />
+        <div className="bd-orbit-plane bd-orbit-plane--rear" aria-hidden="true"><span><i /></span></div>
+        <div className="bd-horizon__art">
+          {!ready
+            ? <div className="bd-horizon__poster" aria-hidden="true" />
+            : desktop ? <HeroEllipticalStream paused={!moving} /> : <PeeBearOrb paused={!moving} />}
+        </div>
+        <div className="bd-orbit-plane bd-orbit-plane--front" aria-hidden="true"><span><i /></span></div>
+        {active && ready && (
+          <button type="button" className="bd-orbit-pause"
+            aria-label={paused ? 'Play orbit animation' : 'Pause orbit animation'}
+            onClick={() => setPaused(p => !p)}>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+              <path d={paused ? 'M5 3v12l10-6z' : 'M4 3h3v12H4zM11 3h3v12h-3z'} />
+            </svg>
+          </button>
+        )}
+      </div>
+      <div className="bd-horizon__copy">
+        <h1 id="home-headline">
+          Do the dare.<br />
+          <em>Film it.</em>
+        </h1>
+        <p className="bd-horizon__intro">
+          Find local challenges, free adventures and meetups near you.
+        </p>
+        <nav className="bd-horizon__actions" aria-label="Discover BaseDare">
+          <IntroLink href="/map?source=home-intro" prefetch={false} className="bd-horizon__map">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+              <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Explore the map
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true">
+              <path d="M4 12h16m-7-7 7 7-7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </IntroLink>
+          <div className="bd-horizon__links">
+            <IntroLink href="/earn?source=home-intro" prefetch={false}>Paid dares</IntroLink>
+            <IntroLink href="/create" prefetch={false}>Post a dare</IntroLink>
+          </div>
+        </nav>
+        {/* A listing is not proof that payouts are enabled. Keep the headline neutral. */}
+        <div className="bd-horizon__status" role="status">
+          {hasListings ? <>{inventory.listedCount} paid {inventory.listedCount === 1 ? 'listing' : 'listings'} · Check eligibility and reward terms.</> :
+            inventory ? 'No paid dares listed right now.' :
+            availability === 'unavailable' ? 'Paid listings couldn’t refresh.' : 'Checking paid dares…'}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -95,6 +144,7 @@ function HomeContent() {
   const [category, setCategory] = useState<'ALL' | DareLoopCategory>('ALL');
   const { updateArea } = useDiscovery();
   const selectCategory = (next: 'ALL' | DareLoopCategory) => {
+    if (next !== category) triggerHaptic('selection');
     setCategory(next);
     updateArea({ participation: next === 'ALL' ? 'all' : 'earn' });
   };
@@ -207,9 +257,9 @@ function HomeContent() {
         </div>
       ) : null}
       {view === 'BUSINESS' || process.env.NEXT_PUBLIC_ENABLE_LEGACY_VIEW_SWITCH === 'true' ? <ViewToggle view={view} setView={handleViewChange} /> : (
-        <div aria-label="Dare categories" className="relative z-30 mr-4 mt-2 flex flex-col items-end self-end xl:absolute xl:right-6 xl:top-0 xl:z-[35] xl:mr-0 xl:mt-0">
-          <ViewToggle categoryMode homePosition allSelected={category === 'ALL'} view={category === 'CONTROL' ? 'BUSINESS' : 'FAN'} setView={next => selectCategory(next === 'BUSINESS' ? 'CONTROL' : 'CHAOS')} />
+        <div role="group" aria-label="Dare categories" className="bd-horizon-modes">
           <button type="button" aria-pressed={category === 'ALL'} onClick={() => selectCategory('ALL')} className={`min-h-9 rounded-full px-3 text-[10px] font-bold uppercase tracking-widest ${category === 'ALL' ? 'text-yellow-100' : 'text-white/60 hover:text-yellow-100'}`}>All dares</button>
+          <ViewToggle categoryMode homePosition allSelected={category === 'ALL'} view={category === 'CONTROL' ? 'BUSINESS' : 'FAN'} setView={next => selectCategory(next === 'BUSINESS' ? 'CONTROL' : 'CHAOS')} />
         </div>
       )}
 
@@ -246,25 +296,9 @@ function HomeContent() {
             transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
             className="w-full flex flex-col items-center relative"
           >
-            <div className="w-full flex flex-col items-center relative z-20 p-6 md:p-0">
-              <div className="w-full relative">
-                <HomeIntro availability={availability} />
-                {/* Desktop: Full 3D Hero with orbiting cards */}
-                <div className="hidden lg:block">
-                  {desktopHero ? <HeroEllipticalStream /> : null}
-                </div>
-
-                {/* Mobile/tablet: simplified hero avoids iPad WebKit overload */}
-                <div className="block pt-8 pb-8 lg:hidden">
-                  {/* Mobile PeeBear Orb - MGM Lion-style roar animation */}
-                  <div className="relative w-full flex justify-center mb-6 z-[20]">
-                    {!desktopHero ? <PeeBearOrb /> : null}
-                  </div>
-
-                  {/* Mobile Conveyor Strip - Always uses featured dares (same as desktop orbit) */}
-                  {!desktopHero ? <PeeBearConveyor /> : null}
-                </div>
-              </div>
+            <div className="w-full flex flex-col items-center relative z-20 px-6 md:p-0">
+              <HomeIntro availability={availability} desktop={desktopHero} />
+              {!desktopHero ? <PeeBearConveyor /> : null}
 
               <div id="active-bounties" className="z-30 flex w-full justify-center px-4 pb-8 pt-5 md:px-6 md:pb-14 md:pt-12">
                 <div className="relative w-full max-w-[1680px] overflow-hidden rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_16%_8%,rgba(184,127,255,0.11),transparent_32%),radial-gradient(circle_at_86%_92%,rgba(34,211,238,0.08),transparent_34%),linear-gradient(160deg,rgba(30,22,52,0.42),rgba(8,9,18,0.94))] px-4 py-5 shadow-[16px_22px_58px_rgba(0,0,0,0.48),-9px_-9px_24px_rgba(255,255,255,0.034),inset_0_1px_0_rgba(255,255,255,0.09),inset_0_-28px_42px_rgba(0,0,0,0.28)] backdrop-blur-xl md:px-6 md:py-8">
@@ -697,7 +731,7 @@ function HomeContent() {
 function HomeFallback() {
   return (
     <main className="home-street flex min-h-screen flex-col items-center bg-transparent font-sans relative overflow-x-hidden">
-      <div className="relative z-20 w-full p-6 md:p-0"><HomeIntro ready={false} /></div>
+      <div className="relative z-20 w-full px-6 md:p-0"><HomeIntro ready={false} /></div>
     </main>
   );
 }
