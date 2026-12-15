@@ -1,0 +1,62 @@
+/* Route-scoped finishes. Keep the existing breakpoints, camera, canvas,
+   gesture surface, control positions and contextual show/hide rules intact. */
+.bd-atlas-map {
+  --atlas-edge: #c6c0f04a;
+  --atlas-depth: inset 0 1px 0 #ffffff18, inset 0 -2px 0 #08070e77, 0 3px 6px #03031147, 0 10px 22px #03031147;
+  --atlas-metal: linear-gradient(150deg,#202030fa,#0c0d19fc 70%);
+  --atlas-focus: #89f6fe;
+  --atlas-gold: #ffdc77;
+}
+.bd-atlas-map .map-shell-frame .map-command-header {
+  border-color: var(--atlas-edge);
+  background: radial-gradient(ellipse at top left,#41277559,transparent 54%),linear-gradient(142deg,#171626fc,#0b0d18fc);
+  box-shadow: var(--atlas-depth);
+}
+.bd-atlas-map .map-mobile-toolbar .map-tools-toggle,
+.bd-atlas-map .map-mobile-toolbar .map-fullscreen-toggle:not(.map-fullscreen-toggle--active),
+.bd-atlas-map .basedare-maplibre-map .map-navigation-controls > div,
+.bd-atlas-map .basedare-maplibre-map .map-orbit-console,
+.bd-atlas-map .basedare-maplibre-map [aria-label="Map guides"] > button:not([aria-expanded=true]) {
+  color: #f5f2ff;
+  background: var(--atlas-metal);
+  border-color: var(--atlas-edge);
+  box-shadow: var(--atlas-depth);
+  border-radius: 15px;
+}
+.bd-atlas-map .basedare-maplibre-map .map-navigation-controls > button {
+  color: #a4fff1;
+  box-shadow: var(--atlas-depth);
+  border-radius: 15px;
+}
+.bd-atlas-map .basedare-maplibre-map .map-navigation-controls button { min-height: 44px; min-width: 44px; }
+.bd-atlas-map .map-mobile-toolbar .map-tools-toggle svg,
+.bd-atlas-map .map-mobile-toolbar .map-tools-toggle span:last-child { color: var(--atlas-gold); }
+.bd-atlas-map .map-mobile-toolbar .map-tools-toggle span:last-child { font-size: 12px; font-weight: 700; }
+.bd-atlas-map .map-mobile-toolbar .map-tools-toggle span:first-of-type { font-size: 14px; font-weight: 700; }
+.bd-atlas-map .map-shell-frame .map-command-header .map-status-pill:not(:disabled) {
+  color: #e1def0;
+  letter-spacing: .055em;
+  font-size: 11px;
+}
+.bd-atlas-map .map-shell-frame .map-command-header .map-status-pill[data-active=true]:not(:disabled) {
+  color: white; border-color: #a4fff1a6;
+}
+.bd-atlas-map .map-board-entry.bd-action--gold {
+  min-height: 46px; color: #211500; background: linear-gradient(165deg,#ffec9c,#ffd356 55%,#ffbe3b);
+  border-color: #ffdc77; box-shadow: var(--atlas-depth);
+  letter-spacing: .01em; text-transform: none; font-weight: 800; font-size: 14px !important;
+}
+.bd-atlas-map :is(.map-shell-frame button,.map-shell-frame summary,.map-board-entry,.map-place-search input):focus-visible {
+  outline: 3px solid var(--atlas-focus); outline-offset: 2px;
+}
+.bd-atlas-map .map-shell-frame .map-navigation-controls div button:focus-visible { outline-offset: -4px; }
+@media (max-width:767px) {
+  .bd-atlas-map .map-shell-frame .map-place-search input { min-width: 0; font-size: 16px; }
+  .bd-atlas-map .map-shell-frame .map-intent-row { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .bd-atlas-map .map-shell-frame .map-intent-chip { font-size: 11px; letter-spacing: 0; overflow-wrap: anywhere; }
+  .bd-atlas-map .map-shell-frame .map-status-pill,
+  .bd-atlas-map .map-shell-frame .map-intent-chip { min-height: 44px; }
+}
+@media (max-width:359px) {
+  .bd-atlas-map .map-shell-frame .map-intent-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

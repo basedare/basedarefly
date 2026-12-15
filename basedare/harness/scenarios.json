@@ -21,6 +21,10 @@
     "test:refund-safety",
     "test:http-redirect-security"
   ],
+  "payout-safety": [
+    "test:payout-safety",
+    "test:refund-safety"
+  ],
   "recognition": [
     "test:adventure-sharing:db"
   ],

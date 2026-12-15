@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useVisualActivity } from "@/hooks/useVisualActivity";
 
 /** Original mobile orb, with one visible-only video and cheap compositor motion. */
-export default function PeeBearOrb() {
-  const { ref, active } = useVisualActivity(true);
+export default function PeeBearOrb({ paused = false }: { paused?: boolean } = {}) {
+  const { ref, active: visible } = useVisualActivity(true);
+  const active = visible && !paused;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [roaring, setRoaring] = useState(false);
   useEffect(() => {

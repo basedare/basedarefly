@@ -6,6 +6,17 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planChangedChecks, changedSourcePlan, sourceFingerprint } from './coverage.mjs';
 const suites = JSON.parse(fs.readFileSync(new URL('./scenarios.json', import.meta.url)));
+test('exact home horizon stylesheet and orb changes run discovery regressions', () => {
+  for (const file of ['app/home-horizon.css', 'components/PeeBearOrb.tsx']) {
+    const p = planChangedChecks([file], suites);
+    assert.deepEqual(p.suites, ['discovery']);
+    assert.deepEqual(p.uncovered, []);
+    assert.equal(p.passed, true);
+    assert.ok(p.scripts.includes('test:discovery'));
+  }
+  const unrelated = ['app/home-horizon-extra.css', 'components/PeeBearOrbExtra.tsx'];
+  assert.deepEqual(planChangedChecks(unrelated, suites).uncovered, unrelated);
+});
 test('buyer privacy and shared wallet changes select real DB checks and deduplicate commands', () => {
   const p = planChangedChecks(['app/api/brands/route.ts', 'lib/wallet-action-auth-server.ts', 'app/brands/portal/ResponseRail.tsx'], suites);
   assert.equal(p.passed, true); assert.ok(p.scripts.includes('test:buyer-workspace:db'));
@@ -43,4 +54,28 @@ test('actual Git comparison includes tracked edits, deletions and new code; cont
     assert.throws(()=>changedSourcePlan(root,'--help',suites),/explicit Git/);
     assert.throws(()=>sourceFingerprint(root,['../secret.ts']),/outside/);
   } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
+test('only exact settlement source paths select payout and refund safety regressions', () => {
+  const payoutPaths = [
+    'app/api/cron/retry-payouts/route.ts',
+    'app/api/refund/expired/route.ts',
+    'app/api/verify-proof/route.ts',
+    'lib/dare-approval.ts',
+    'lib/payment-readiness-server.ts',
+    'lib/payment-readiness.ts',
+    'lib/settlement-evidence.ts',
+    'scripts/settlement-fixture.ts',
+  ];
+  for (const file of payoutPaths) {
+    const plan = planChangedChecks([file], suites);
+    assert.equal(plan.passed, true, file);
+    assert.deepEqual(plan.suites, ['payout-safety'], file);
+    assert.deepEqual(plan.scripts, ['test:payout-safety', 'test:refund-safety'], file);
+    assert.throws(() => planChangedChecks([file], {}), /missing or empty/);
+  }
+  const unmapped = ['app/api/verify-proof/extra/route.ts', 'lib/payment-readiness-extra.ts', 'scripts/settlement-fixture-extra.ts'];
+  const plan = planChangedChecks(unmapped, suites);
+  assert.equal(plan.passed, false);
+  assert.deepEqual(plan.uncovered, [...unmapped].sort());
+  assert.deepEqual(plan.scripts, []);
 });

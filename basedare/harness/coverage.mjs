@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 // Reviewed mappings select registered suites, never commands supplied by observations.
 const rules = [
+  [/^(?:app\/home-horizon\.css|components\/PeeBearOrb\.tsx)$/, ['discovery']],
   [/^(app\/(earn\/|dare\/|create\/|api\/(dares\/|upload\/dare-proof\/|baseclips\/)|dashboard\/|page\.tsx)|components\/(Navbar\.tsx|Footer\.tsx|ViewToggle\.tsx|ClientLoader\.tsx|DeferredLivePotBubble\.tsx|DareGenerator\.tsx|PaidAvailability\.tsx|DareShareButton\.tsx|DareClipPermission\.tsx|SubmitEvidence\.tsx|HeroEllipticalStream\.tsx|dares\/|home\/|creators\/)|lib\/(product-copy|creator-missions-server|dare-loop-presentation|dare-share|dare-proof|dare-media-export|home-activity-examples|markets))/, ['dare-loop', 'discovery', 'safety']],
   [/^(lib\/(account-access|takeoff-|participation-scorecard|moment-release|retention-email)|components\/(RecoverableAccount|admin\/(TakeoffPanel|RetentionStatus)|adventures\/ShareAdventure)|app\/(admin\/founder-scoreboard|api\/admin\/takeoff|api\/growth\/participation|api\/adventure-submissions)|scripts\/takeoff-db-check|scripts\/run-adventure-sharing-db|tsconfig\.test\.json)/, ['takeoff', 'social', 'safety']],
   [/^(app\/api\/(brands|campaigns)|app\/brands\/|lib\/(buyer-workspace|campaign-|business-|financial-canon)|scripts\/(run-|render-)?buyer-workspace)/, ['buyer', 'business']],
@@ -15,6 +16,7 @@ const rules = [
   [/^(lib\/discovery-qr|app\/go\/|app\/api\/discovery-qr)/, ['qr']],
   [/^(app\/(global\.css|page\.tsx|layout\.tsx)|components\/(Business|MatrixRain|IdentityButton|Providers|home\/)|package(-lock)?\.json|next\.config|prisma\/)/, ['buyer', 'business', 'discovery', 'safety']],
   [/^(harness\/|scripts\/(http-redirect|static-production|expired-refund))/, ['harness', 'safety']],
+  [/^(?:app\/api\/(?:cron\/retry-payouts|refund\/expired|verify-proof)\/route\.ts|lib\/(?:dare-approval|payment-readiness(?:-server)?|settlement-evidence)\.ts|scripts\/settlement-fixture\.ts)$/, ['payout-safety']],
 ];
 const runtime = /\.(?:[cm]?[jt]sx?|css|prisma|sql|sh|json)$/;
 const ignored = /^(docs\/|brain-vault\/|graphify-out\/|tasks\/)|(^|\/)(AGENTS\.md|README\.md)$|\.test\.[cm]?[jt]sx?$/;
