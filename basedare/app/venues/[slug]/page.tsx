@@ -1,3 +1,5 @@
+import { getVenueArtwork, venueDirectionsHref, venueMapHref } from './venue-atlas';
+import atlas from './venue-atlas.module.css';
 import SocialActions from '@/components/social/SocialActions';
 import RelatedDiscovery from '@/components/discovery/RelatedDiscovery';
 import { Suspense } from 'react';
@@ -6,7 +8,7 @@ import type { Session } from 'next-auth';
 import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import { notFound } from 'next/navigation';
-import { ArrowRight, CalendarDays, Clock3, CreditCard, ExternalLink, Flame, Globe2, Instagram, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, Waves, Zap } from 'lucide-react';
+import { Activity, ArrowRight, CalendarDays, Camera, Clock3, Compass, CreditCard, ExternalLink, Flame, Globe2, Instagram, Mail, MapPin, MessageCircle, Phone, QrCode, ShieldCheck, Sparkles, Store, ThumbsUp, UsersRound, Waves, Zap } from 'lucide-react';
 import { authOptions } from '@/lib/auth-options';
 import { getVenueRitualsBySlug } from '@/lib/local-rituals-server';
 import { getUpcomingVenueEvents } from '@/lib/venue-events-server';
@@ -270,9 +272,10 @@ export default async function VenueDetailPage(
   const showFeaturedPaidActivation =
     Boolean(venue.featuredPaidActivation) && venue.featuredPaidActivation?.shortId !== focusedActivation?.shortId;
   const featuredPaidActivation = showFeaturedPaidActivation ? venue.featuredPaidActivation : null;
-  const mapHref = `/map?place=${encodeURIComponent(venue.slug)}${
-    isCreatorContext ? `&source=creator&matches=1${focusedDareShortId ? `&dare=${encodeURIComponent(focusedDareShortId)}` : ''}` : ''
-  }`;
+  const mapHref = venueMapHref(venue.slug, isCreatorContext, focusedDareShortId);
+  const artwork = getVenueArtwork(venue);
+  const directions = venueDirectionsHref(venue);
+  const location = venue.address || [venue.city, venue.country].filter(Boolean).join(', ');
   const fundChallengeHref = buildVenueChallengeCreateHref({
     venueId: venue.id,
     venueSlug: venue.slug,
@@ -419,59 +422,140 @@ export default async function VenueDetailPage(
 
   return (
     <VenuePageShell mapHref={mapHref}>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(168,85,247,0.12),transparent_28%),radial-gradient(circle_at_15%_75%,rgba(34,211,238,0.08),transparent_24%),radial-gradient(circle_at_90%_85%,rgba(250,204,21,0.06),transparent_22%)]" />
-      <main className="relative mx-auto max-w-6xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pt-10 lg:px-8">
-        <section className="space-y-6">
-          <VenueHostPanel venueSlug={venue.slug} venueName={venue.name} />
-          <div className={`${raisedPanelClass} px-5 py-6 sm:px-8 sm:py-8`}>
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,rgba(168,85,247,0.12),transparent_32%),radial-gradient(circle_at_88%_100%,rgba(34,211,238,0.1),transparent_36%),linear-gradient(180deg,rgba(255,255,255,0.05)_0%,transparent_32%,transparent_72%,rgba(0,0,0,0.24)_100%)]" />
-            <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/26 to-transparent" />
-            <div className="relative">
-              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                <div className="max-w-3xl">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-fuchsia-400/25 bg-[linear-gradient(180deg,rgba(217,70,239,0.16)_0%,rgba(88,28,135,0.08)_100%)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.28em] text-fuchsia-100 shadow-[0_12px_24px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-10px_14px_rgba(0,0,0,0.22)]">
-                    <ShieldCheck className="h-4 w-4" />
-                    {venue.isPartner ? 'Partner venue' : 'Explore this place'}
+      <main className={atlas.page}>
+        <VenueHostPanel venueSlug={venue.slug} venueName={venue.name} />
+        <section className={atlas.hero} aria-labelledby="venue-title">
+          <div className={atlas.identity}>
+            {artwork.cover ? (
+              <div className={atlas.cover} style={{ backgroundImage: `url("${artwork.cover}")` }} aria-hidden="true" />
+            ) : null}
+            <div className={atlas.kicker}>
+              {venue.isPartner ? <ShieldCheck aria-hidden="true" /> : <Compass aria-hidden="true" />}
+              {venue.isPartner ? 'Partner venue' : 'Explore this place'}
+            </div>
+            <div className={atlas.heading}>
+              <Link href={mapHref} className={atlas.beacon} aria-label={`Show ${venue.name} on the map`}>
+                <span aria-hidden="true" className={atlas.ring} />
+                <span aria-hidden="true" className={atlas.pin} style={{ backgroundImage: `url("${artwork.pin}")` }}>
+                  {artwork.profile ? (
+                    <span className={atlas.photo} style={{ backgroundImage: `url("${artwork.profile}")` }} />
+                  ) : null}
+                </span>
+              </Link>
+              <div>
+                <p className={atlas.category}>{venue.categories.slice(0, 2).join(' · ') || venueProfile.primaryLegend.label}</p>
+                <h1 id="venue-title">{venue.name}</h1>
+              </div>
+            </div>
+            {location || directions ? (
+              <div className={atlas.where}>
+                {location ? <p className={atlas.address}><MapPin aria-hidden="true" />{location}</p> : null}
+                {directions ? (
+                  <a
+                    className={atlas.directions}
+                    href={directions}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Directions to ${venue.name} in Google Maps (opens in a new tab)`}
+                  >
+                    Directions <ExternalLink aria-hidden="true" />
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+            <p className={atlas.bio}>{venueProfile.bio}</p>
+            <div className={atlas.traits}>
+              {venueProfile.legends.map((legend) => (
+                <span key={`${venue.slug}:${legend.key}`}>{legend.label}</span>
+              ))}
+            </div>
+            <div className={atlas.state}>
+              <p className={atlas.checkIn} data-available={venue.liveSession?.status === 'LIVE'}>
+                <Waves aria-hidden="true" />
+                {venue.liveSession?.status === 'LIVE'
+                  ? venue.liveSession.campaignLabel ?? 'Verified check-in available'
+                  : 'Verified check-in unavailable'}
+              </p>
+              <SocialActions kind="VENUE" targetKey={venue.slug} />
+            </div>
+          </div>
+          <div className={atlas.visit}>
+            <div id="venue-actions" className={atlas.actions}>
+              <p className={atlas.kicker}>At this place</p>
+              <h2>Make a plan. Share a moment.</h2>
+              <p className={atlas.description}>
+                {venue.activePerk
+                  ? `Check in first, then optionally share what you found. This venue lists a perk: ${venue.activePerk.title}. Eligibility is shown before redemption.`
+                  : 'Meet people here, try a free activity, or share a photo or video after your visit.'}
+              </p>
+              {venue.activePerk?.conditions ? <p className="mt-3 text-sm text-yellow-100">{venue.activePerk.conditions}</p> : null}
+              {venue.activePerk?.quantityLimit ? <p className="mt-2 text-xs text-white/50">Up to {venue.activePerk.quantityLimit} rewards in this offer · one per signed-in wallet. Availability is confirmed when you scan; staff verify the requirements. {venue.activePerk.endsAt ? `Ends ${new Date(venue.activePerk.endsAt).toLocaleString('en-PH', { timeZone: venue.timezone })} (${venue.timezone}).` : ''}</p> : null}
+              <div className="mt-4 grid gap-3">
+                {venue.activePerk ? (
+                  <VenueCheckInButton venueId={venue.id} venueName={venue.name} live={venue.liveSession?.status === 'LIVE'} perkTitle={venue.activePerk.title} />
+                ) : (
+                  <Link className={atlas.primary} href={`/adventures?place=${encodeURIComponent(venue.slug)}`}>
+                    Try an adventure here <ArrowRight aria-hidden="true" />
+                  </Link>
+                )}
+                <details className={atlas.fold}>
+                  <summary><UsersRound aria-hidden="true" />Meet, check in &amp; share</summary>
+                  <div className="grid gap-3 pb-3">
+                    {venue.activePerk ? (
+                      <Link className="bd-action !text-xs" href={`/adventures?place=${encodeURIComponent(venue.slug)}`}>
+                        Free things to try here →
+                      </Link>
+                    ) : (
+                      <VenueCheckInButton
+                        venueId={venue.id}
+                        venueName={venue.name}
+                        live={venue.liveSession?.status === 'LIVE'}
+                      />
+                    )}
+                    <VenueMarkButton
+                      placeId={venue.id}
+                      placeName={venue.name}
+                      latitude={venue.latitude}
+                      longitude={venue.longitude}
+                      address={venue.address}
+                      city={venue.city}
+                      country={venue.country}
+                      buttonLabel="Share a photo or video"
+                      buttonVariant="jelly"
+                    />
+                    <MeetHereButton
+                      timeZone={venue.timezone}
+                      venueId={venue.id}
+                      venueSlug={venue.slug}
+                      venueName={venue.name}
+                      latitude={venue.latitude}
+                      longitude={venue.longitude}
+                    />
+                    <Link
+                      href={`${mapHref}&room=1`}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-violet-300/20 bg-violet-500/10 px-4 text-xs font-bold text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_3px_0_rgba(0,0,0,0.4)] transition hover:bg-violet-500/20 active:translate-y-px"
+                    >
+                      Venue chat
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                    <p className="text-xs leading-5 text-white/60">Join nearby, or within 24 hours of a confirmed check-in. Messages expire after 24 hours.</p>
                   </div>
-                  <div className="mt-5 flex items-center gap-4 sm:items-end">
-                    <div className="relative flex h-14 w-14 sm:h-20 sm:w-20 shrink-0 items-center justify-center overflow-hidden rounded-[28px] border border-white/12 bg-[linear-gradient(145deg,rgba(255,255,255,0.1)_0%,rgba(255,255,255,0.035)_38%,rgba(8,8,16,0.92)_100%)] text-3xl shadow-[0_24px_48px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-16px_24px_rgba(0,0,0,0.24)]">
-                      {venueProfile.profileImageUrl ? (
-                        <img src={venueProfile.profileImageUrl} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span aria-hidden="true">{venueProfile.primaryLegend.emoji}</span>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#f8dd72]">{venue.categories.slice(0, 2).join(' · ')}</p>
-                      <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">{venue.name}</h1>
-                    </div>
-                  </div>
-                  <SocialActions kind="VENUE" targetKey={venue.slug} />
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-white/68 sm:mt-4 sm:text-base">{venueProfile.bio}</p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {venueProfile.legends.map((legend) => (
-                      <span
-                        key={`${venue.slug}:${legend.key}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/62 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      >
-                        <span aria-hidden="true">{legend.emoji}</span>
-                        {legend.label}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-white/55">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-                      <MapPin className="h-4 w-4 text-amber-300" />
-                      {venue.address || [venue.city, venue.country].filter(Boolean).join(', ')}
-                    </span>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/14 bg-cyan-500/[0.06] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                      <Waves className="h-4 w-4 text-cyan-300" />
-                      {venue.liveSession?.status === 'LIVE'
-                        ? venue.liveSession.campaignLabel ?? 'Verified check-in available'
-                        : 'Verified check-in unavailable'}
-                    </span>
-                  </div>
-
+                </details>
+              </div>
+              <LocalSpendPilot slug={venue.slug} />
+            </div>
+            <details className={atlas.fold}>
+              <summary><Camera aria-hidden="true" />Moments from this place</summary>
+              <Suspense fallback={<p className="text-sm">Opening Moments…</p>}>
+                <SharedAdventures venueSlug={venue.slug} compact />
+              </Suspense>
+            </details>
+            <details className={atlas.fold}>
+              <summary><ThumbsUp aria-hidden="true" />Recommend this place</summary>
+              <WorthADetourCard venueSlug={venue.slug} venueName={venue.name} />
+            </details>
+          </div>
+          <div className={atlas.context}>
                   {showSurfSignal ? <SurfLocationSignal /> : null}
 
                   <VenueEventRail events={venueEvents} venueSlug={venue.slug} />
@@ -623,182 +707,19 @@ export default async function VenueDetailPage(
                       </div>
                     </div>
                   ) : null}
-
-
-                </div>
-
-                <div className="grid min-w-0 gap-3">
-                  <details className="bd-surface p-4"><summary className="min-h-12 cursor-pointer py-3 text-sm font-bold text-violet-100">Moments from this place</summary><Suspense fallback={<p className="text-sm">Opening Moments…</p>}><SharedAdventures venueSlug={venue.slug} compact /></Suspense></details>
-                  <div id="venue-actions" className={`${softCardClass} scroll-mt-24 px-5 py-5`}>
-                    <LocalSpendPilot slug={venue.slug} />
-                    <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
-                    <p className="text-xs uppercase tracking-[0.25em] text-white/40">At this place</p>
-                    <h2 className="mt-2 text-2xl font-black text-white">Make a plan. Share a moment.</h2>
-                    <p className="mt-2 text-sm leading-6 text-white/58">
-                      {venue.activePerk
-                        ? `Check in first, then optionally share what you found. This venue lists a perk: ${venue.activePerk.title}. Eligibility is shown before redemption.`
-                        : 'Meet people here, try a free activity, or share a photo or video after your visit.'}
-                    </p>
-                    {venue.activePerk?.conditions ? <p className="mt-3 text-sm text-yellow-100">{venue.activePerk.conditions}</p> : null}
-                    {venue.activePerk?.quantityLimit ? <p className="mt-2 text-xs text-white/50">Up to {venue.activePerk.quantityLimit} rewards in this offer · one per signed-in wallet. Availability is confirmed when you scan; staff verify the requirements. {venue.activePerk.endsAt ? `Ends ${new Date(venue.activePerk.endsAt).toLocaleString('en-PH', { timeZone: venue.timezone })} (${venue.timezone}).` : ''}</p> : null}
-                    <div className="mt-5 grid gap-2">
-                      {venue.activePerk ? <VenueCheckInButton venueId={venue.id} venueName={venue.name} live={venue.liveSession?.status === 'LIVE'} perkTitle={venue.activePerk.title} /> : <Link className="bd-action bd-action--violet w-full !text-sm" href={`/adventures?place=${encodeURIComponent(venue.slug)}`}>Try an adventure here <ArrowRight className="h-4 w-4" /></Link>}
-                      <details className="bd-well px-3">
-                        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-white/75">Meet, check in &amp; share</summary>
-                        <div className="grid gap-3 pb-3">
-                      {venue.activePerk ? <Link className="bd-action !text-xs" href={`/adventures?place=${encodeURIComponent(venue.slug)}`}>Free things to try here →</Link> : <VenueCheckInButton
-                        venueId={venue.id}
-                        venueName={venue.name}
-                        live={venue.liveSession?.status === 'LIVE'}
-                      />}
-                      <VenueMarkButton
-                        placeId={venue.id}
-                        placeName={venue.name}
-                        latitude={venue.latitude}
-                        longitude={venue.longitude}
-                        address={venue.address}
-                        city={venue.city}
-                        country={venue.country}
-                        buttonLabel="Share a photo or video"
-                        buttonVariant="jelly"
-                      />
-                      {/* Same feature set as the map pin popup — the venue page is the
-                          ergonomic, full-screen version of that bottom sheet. */}
-                      <MeetHereButton
-                        timeZone={venue.timezone}
-                        venueId={venue.id}
-                        venueSlug={venue.slug}
-                        venueName={venue.name}
-                        latitude={venue.latitude}
-                        longitude={venue.longitude}
-                      />
-                      <Link
-                        href={`${mapHref}&room=1`}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-violet-300/20 bg-violet-500/10 px-4 text-xs font-bold text-violet-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_3px_0_rgba(0,0,0,0.4)] transition hover:bg-violet-500/20 active:translate-y-px"
-                      >
-                        Venue chat
-                        <ArrowRight className="h-3 w-3" />
-                      </Link>
-                      <p className="text-xs leading-5 text-white/60">Join nearby, or within 24 hours of a confirmed check-in. Messages expire after 24 hours.</p>
-                        </div>
-                      </details>
-                    </div>
-                  </div>
-                  <details id="venue-management" className={`${softCardClass} scroll-mt-28 px-5 py-4`}>
-                    <summary className="cursor-pointer text-sm font-bold text-white">Own or manage this venue?</summary>
-                    <p className="mt-3 text-sm leading-6 text-white/65">Sign in and set up a public handle, then request venue access. BaseDare reviews your authority to manage this place before editing tools are enabled.</p>
-                    <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
-                    <p className="text-xs uppercase tracking-[0.25em] text-white/40">For venue teams</p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-lg font-bold">
-                        {venue.commandCenter.consoleUrl
-                          ? 'Venue tools ready'
-                          : venue.commandCenter.claimState === 'pending'
-                            ? 'Access pending'
-                            : 'Bring more people here'}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm leading-6 text-white/58">
-                      Choose a quiet time and a visitor offer. BaseDare helps plan the activity and record confirmed visits.
-                    </p>
-                    <div className="mt-4 grid gap-2">
-                      <SquircleLink
-                        href={fundChallengeHref}
-                        label="Draft a paid dare"
-                        tone="blue"
-                        fullWidth
-                        height={44}
-                        labelClassName="text-[0.72rem] tracking-[0.08em] sm:text-[0.8rem]"
-                      >
-                        Draft a paid dare
-                        <Zap className="h-4 w-4" />
-                      </SquircleLink>
-<p className="text-xs leading-5 text-white/55">Payment availability is checked before funding. Creating a draft does not charge you.</p>
-                      <SquircleLink
-                        href={activateVenueHref}
-                        label="Plan a venue activity"
-                        tone="yellow"
-                        fullWidth
-                        height={44}
-                        labelClassName="text-[0.64rem] tracking-[0.06em] sm:text-[0.72rem] sm:tracking-[0.07em]"
-                      >
-                        Plan a venue activity
-                        <Sparkles className="h-4 w-4" />
-                      </SquircleLink>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {venue.commandCenter.claimState === 'claimed' && venue.commandCenter.consoleUrl ? (
-                        <Link
-                          href={venue.commandCenter.consoleUrl}
-                          className="inline-flex items-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
-                        >
-                          Manage venue
-                          <ArrowRight className="h-4 w-4" />
-                        </Link>
-                      ) : (
-                        <ClaimVenueButton
-                          venueSlug={venue.slug}
-                          venueName={venue.name}
-                          pending={venue.commandCenter.claimState === 'pending'}
-                          className="inline-flex items-center justify-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
-                          pendingClassName="inline-flex items-center justify-center rounded-full border border-amber-300/24 bg-amber-500/[0.08] px-4 py-2 text-sm font-semibold text-amber-100"
-                          requireAuthClassName="inline-flex items-center justify-center rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
-                        />
-                      )}
-                      <Link
-                        href={venue.commandCenter.contactUrl}
-                        className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white/72 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
-                      >
-                        {venue.commandCenter.contactLabel}
-                      </Link>
-                    </div>
-
-                    <details className="group mt-4 rounded-2xl border border-white/8 bg-black/18 px-4 py-3">
-                      <summary className="cursor-pointer list-none text-[10px] font-black uppercase tracking-[0.17em] text-white/48 transition group-open:text-white/72">
-                        More venue tools
-                      </summary>
-                      <p className="mt-2 text-xs leading-5 text-white/42">
-                        Optional pilots and evidence pages for authorized venue teams.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-                        <Link href={guestMissionPageHref} className="rounded-full border border-cyan-300/16 bg-cyan-500/[0.07] px-3 py-2 text-cyan-100/78 transition hover:text-white">
-                          Guest challenge pilot
-                        </Link>
-                        <Link href={baseCashHref} className="inline-flex items-center gap-1.5 rounded-full border border-[#f5c518]/18 bg-[#f5c518]/[0.07] px-3 py-2 text-[#f8dd72]/82 transition hover:text-white">
-                          <CreditCard className="h-3.5 w-3.5" />
-                          Venue credit · manual pilot
-                        </Link>
-                        {venue.commandCenter.claimState === 'claimed' && venue.commandCenter.consoleUrl ? (
-                          <>
-                            <Link href={venueReportHref} className="rounded-full border border-cyan-300/16 bg-cyan-500/[0.07] px-3 py-2 text-cyan-100/78 transition hover:text-white">
-                              Decision brief
-                            </Link>
-                            {hasVenueReceipt ? (
-                              <Link href={venueRecapHref} className="rounded-full border border-emerald-300/16 bg-emerald-500/[0.07] px-3 py-2 text-emerald-100/78 transition hover:text-white">
-                                Activation receipt
-                              </Link>
-                            ) : null}
-                            {repeatActivationHref ? (
-                              <Link href={repeatActivationHref} className="rounded-full border border-amber-300/16 bg-amber-500/[0.07] px-3 py-2 text-amber-100/78 transition hover:text-white">
-                                Repeat activation
-                              </Link>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </div>
-                    </details>
-                  </details>
-                <details className={`${softCardClass} p-4`}><summary className="cursor-pointer text-sm font-bold text-white">Recommend this place</summary><div className="mt-3"><WorthADetourCard venueSlug={venue.slug} venueName={venue.name} /></div></details>
-                </div>
-              </div>
-
-            </div>
           </div>
+        </section>
 
-          <details className="rounded-[24px] border border-white/10 bg-black/20 p-4">
-            <summary className="bd-action cursor-pointer">Activity reports</summary>
-            <div className="mt-4 space-y-5">
+        <details className={`${atlas.fold} ${atlas.report}`}>
+          <summary>
+            <Activity aria-hidden="true" />Activity reports
+            {venue.memoryHistory.length > 0 ? (
+              <span className={atlas.metric}>
+                {formatCompactVenueMetric(last7DayWindow.checkIns)} check-in{last7DayWindow.checkIns === 1 ? '' : 's'} · 7 days
+              </span>
+            ) : null}
+          </summary>
+          <div className="mt-4 space-y-5">
           {sparkRun.state !== 'cold' || venue.commandCenter.consoleUrl ? (
             <SparkRunCard sparkRun={sparkRun} />
           ) : null}
@@ -806,9 +727,9 @@ export default async function VenueDetailPage(
           <div className={`${raisedPanelClass} px-4 py-4 sm:px-5 sm:py-5`}>
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(245,197,24,0.10),transparent_30%),radial-gradient(circle_at_95%_20%,rgba(34,211,238,0.10),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.035)_0%,transparent_42%,rgba(0,0,0,0.18)_100%)]" />
             <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/24 to-transparent" />
-            <div className="relative grid gap-3 lg:grid-cols-[1.05fr_1.25fr_0.9fr]">
+            <div className="relative grid gap-3 xl:grid-cols-[1fr_1.2fr_1fr]">
               <div className={`${insetCardClass} px-4 py-4`}>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">Place memory</p>
                     <p className={`mt-2 text-3xl font-black ${currentPulseState.className}`}>
@@ -900,14 +821,14 @@ export default async function VenueDetailPage(
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="mt-4 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,8.2rem),1fr))]">
                   {memoryLiftCards.map((item) => (
                     <div
                       key={item.label}
                       className="rounded-[18px] border border-white/8 bg-white/[0.035] px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
                     >
                       <p className="text-[10px] uppercase tracking-[0.18em] text-white/34">{item.label}</p>
-                      <div className="mt-2 flex items-end justify-between gap-2">
+                      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
                         <p className="text-xl font-black text-white">{formatCompactVenueMetric(item.value)}</p>
                         <span className={`rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-[0.14em] ${getMetricDeltaClass(item.delta)}`}>
                           {formatMetricDelta(item.delta)}
@@ -992,11 +913,9 @@ export default async function VenueDetailPage(
             </div>
           </div>
 
-            </div>
-          </details>
+          </div>
+        </details>
 
-          <div className="relative grid gap-6">
-            <div className="space-y-6">
               {venue.activeDares.length > 0 ? (
               <div className={`${softCardClass} p-5 sm:p-6`}>
                 <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
@@ -1316,128 +1235,24 @@ export default async function VenueDetailPage(
               </div>
 
               ) : null}
-              <details className={`${softCardClass} p-5`}><summary className="cursor-pointer text-sm font-bold text-white">Find a contributor for paid work</summary><div className="mt-4">
-                <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.25em] text-white/40">Top Creators For This Venue</p>
-                    <h2 className="mt-2 text-2xl font-bold">Invite someone who has contributed here</h2>
-                    <p className="mt-3 max-w-2xl text-sm text-white/60">
-                      Browse contributors and message them about the work you have in mind.
-                    </p>
-                  </div>
-                  <Link
-                    href={`/brands/portal?venue=${encodeURIComponent(venue.slug)}&compose=1`}
-                    className="inline-flex items-center gap-2 self-start rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
-                  >
-                    Draft paid work
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
 
-                {topCreatorRoutes.length === 0 ? (
-                  <div className={`${insetCardClass} mt-5 px-4 py-5`}>
-                    <p className="text-sm text-white/78">
-                      No strong venue-fit creator yet.{' '}
-                      <Link href={fundChallengeHref} className="text-[#f8dd72] underline-offset-2 transition hover:underline">
-                        Fund the next drop
-                      </Link>{' '}
-                      and this recommendation layer will start filling itself in.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="mt-5 grid gap-3 xl:grid-cols-2">
-                    {topCreatorRoutes.map((creator) => (
-                      <div
-                        key={`${creator.walletAddress}-${creator.creatorTag}`}
-                        className={`${insetCardClass} flex h-full min-w-0 flex-col overflow-hidden px-4 py-4`}
-                      >
-                        <div className="flex min-w-0 items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="truncate text-lg font-bold text-white">{creator.creatorTag}</div>
-                            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-white/42">
-                              <span>{creator.trustLabel} L{creator.trustLevel}</span>
-                              <span className="rounded-full border border-cyan-400/18 bg-cyan-500/[0.08] px-2 py-0.5 text-cyan-100">
-                                {creator.trustScore} trust
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-3 gap-2">
-                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
-                            <div className="text-lg font-black text-white">{creator.marksHere}</div>
-                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">Marks</div>
-                          </div>
-                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
-                            <div className="text-lg font-black text-[#f8dd72]">{creator.firstMarksHere}</div>
-                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">First</div>
-                          </div>
-                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
-                            <div className="text-lg font-black text-emerald-100">${Math.round(creator.totalEarned)}</div>
-                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">Earned</div>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-white/58">
-                            {creator.completedDares} wins total
-                          </span>
-                          <span className="rounded-full border border-cyan-400/18 bg-cyan-500/[0.08] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-cyan-100">
-                            {formatCompactAudience(creator.followerCount)} audience
-                          </span>
-                        </div>
-
-                        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                          <Link
-                            href={creator.href}
-                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-3 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
-                          >
-                            Invite to a paid dare
-                            <ArrowRight className="h-4 w-4" />
-                          </Link>
-                          <Link
-                            href={`/creator/${encodeURIComponent(creator.creatorTag)}`}
-                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-white/72 transition hover:-translate-y-[1px] hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
-                          >
-                            Profile
-                          </Link>
-                          <Link
-                            href={`/chat?creator=${encodeURIComponent(creator.creatorTag)}&venue=${encodeURIComponent(venue.slug)}&subject=${encodeURIComponent(`${venue.name} creator route: ${creator.creatorTag}`)}&source=venue-profile`}
-                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-500/[0.08] px-3 py-2 text-sm font-semibold text-cyan-100 transition hover:-translate-y-[1px] hover:border-cyan-300/34 hover:bg-cyan-500/[0.12] sm:col-span-2"
-                          >
-                            Message
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div></details>
-
-              <div className={`${softCardClass} p-6`}>
-                <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.25em] text-white/40">Place history</p>
-                    <h2 className="mt-2 text-2xl font-bold">Photos, videos and completed activities</h2>
-                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/58">
-                      Updates reviewed by BaseDare. Check the date: an older visit may not reflect the place today.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <div className="rounded-full border border-white/10 bg-white/[0.05] px-4 py-2 text-sm text-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-                      {venue.tagSummary.approvedCount} verified mark{venue.tagSummary.approvedCount === 1 ? '' : 's'}
-                    </div>
-
-                  </div>
-                </div>
-                <div className="mt-5 space-y-3">
+        <section className={atlas.history} aria-labelledby="history-title">
+          <header className={atlas.historyHead}>
+            <div>
+              <p className={atlas.kicker}>Place history</p>
+              <h2 id="history-title">Photos, videos and completed activities</h2>
+              <p className={atlas.description}>
+                Updates reviewed by BaseDare. Check the date: an older visit may not reflect the place today.
+              </p>
+            </div>
+            <span className={atlas.metric}>
+              {venue.tagSummary.approvedCount} verified mark{venue.tagSummary.approvedCount === 1 ? '' : 's'}
+            </span>
+          </header>
+          <div className="mt-4 space-y-3">
                   {venue.tagSummary.approvedCount === 0 && hasPendingOwnVenueMark ? (
                     <div className="rounded-[18px] border border-[#f5c518]/18 bg-[#f5c518]/[0.08] px-4 py-3 text-sm text-[#f8dd72] shadow-[0_14px_28px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.08)]">
-                      {hasPendingOwnVenueMark
-                        ? 'Your update is being reviewed. It will appear here if approved.'
-                        : 'Visited recently? Share a photo or video to help the next visitor.'}
+                      Your update is being reviewed. It will appear here if approved.
                     </div>
                   ) : null}
                   {venue.timelineMoments.length > 0 ? (
@@ -1546,7 +1361,7 @@ export default async function VenueDetailPage(
                             </div>
                           </>
                         );
-                        const cardClassName = `${insetCardClass} group flex items-start gap-4 px-4 py-4 transition ${
+                        const cardClassName = `${insetCardClass} group flex flex-col items-start gap-4 p-4 transition sm:flex-row ${
                           moment.status === 'PENDING'
                             ? 'border-cyan-300/18 bg-[linear-gradient(180deg,rgba(34,211,238,0.09)_0%,rgba(10,10,18,0.92)_100%)] shadow-[0_18px_32px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.08),inset_0_-12px_18px_rgba(8,145,178,0.12)]'
                             : moment.kind === 'DARE_COMPLETION'
@@ -1568,12 +1383,10 @@ export default async function VenueDetailPage(
                       })}
                     </div>
                   ) : (
-                    <div className={`${insetCardClass} px-4 py-5`}>
-                      <p className="text-sm text-white/58">
-                        No reviewed updates yet.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <div className="w-full max-w-xs">
+                    <div className={atlas.empty}>
+                      <p>No reviewed updates yet.</p>
+                      <div className={atlas.emptyActions}>
+                        <div className="w-full max-w-[18rem]">
                           <VenueMarkButton
                             placeId={venue.id}
                             placeName={venue.name}
@@ -1588,26 +1401,26 @@ export default async function VenueDetailPage(
                         </div>
                         <Link
                           href={mapHref}
-                          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white/72 transition hover:-translate-y-[1px] hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
+                          className={atlas.returnLink}
                         >
-                          Open on map
+                          <MapPin aria-hidden="true" /> Open on map
                         </Link>
                       </div>
                     </div>
                   )}
                 </div>
-              </div>
+        </section>
 
-            </div>
-
-            <details className={`${softCardClass} p-5`}><summary className="cursor-pointer text-sm font-bold text-white">Venue check-in status</summary><div className="mt-4">
-              <div className={`${softCardClass} p-6`}>
+        <section className={atlas.tools} aria-label="More about this venue">
+          <details className={atlas.fold}>
+            <summary><QrCode aria-hidden="true" />Venue check-in status</summary>
+              <div className="relative pb-3 pt-4">
                 <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
                 <div className="flex items-center gap-2">
                   <Clock3 className="h-4 w-4 text-amber-300" />
                   <p className="text-xs uppercase tracking-[0.25em] text-white/40">Venue ops</p>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]">
                   <div className={`${insetCardClass} px-4 py-4`}>
                     <span className="text-xs uppercase tracking-[0.2em] text-white/35">Session</span>
                     <p className={`mt-2 font-semibold ${
@@ -1658,10 +1471,217 @@ export default async function VenueDetailPage(
                   )}
                 </div>
               </div>
-            </div></details>
+          </details>
+          <details className={atlas.fold} id="venue-management">
+            <summary><Store aria-hidden="true" />Own or manage this venue?</summary>
+            <p className="mt-3 text-sm leading-6 text-white/65">Sign in and set up a public handle, then request venue access. BaseDare reviews your authority to manage this place before editing tools are enabled.</p>
+            <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
+            <p className="mt-5 text-xs uppercase tracking-[0.22em] text-white/70">For venue teams</p>
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-lg font-bold">
+                {venue.commandCenter.consoleUrl
+                  ? 'Venue tools ready'
+                  : venue.commandCenter.claimState === 'pending'
+                    ? 'Access pending'
+                    : 'Bring more people here'}
+              </span>
+            </div>
+            <p className="mt-2 text-sm leading-6 text-white/58">
+              Choose a quiet time and a visitor offer. BaseDare helps plan the activity and record confirmed visits.
+            </p>
+            <div className="mt-4 grid gap-2">
+              <SquircleLink
+                href={fundChallengeHref}
+                label="Draft a paid dare"
+                tone="blue"
+                fullWidth
+                height={44}
+                labelClassName="text-[0.72rem] tracking-[0.08em] sm:text-[0.8rem]"
+              >
+                Draft a paid dare
+                <Zap className="h-4 w-4" />
+              </SquircleLink>
+<p className="text-xs leading-5 text-white/55">Payment availability is checked before funding. Creating a draft does not charge you.</p>
+              <SquircleLink
+                href={activateVenueHref}
+                label="Plan a venue activity"
+                tone="yellow"
+                fullWidth
+                height={44}
+                labelClassName="text-[0.64rem] tracking-[0.06em] sm:text-[0.72rem] sm:tracking-[0.07em]"
+              >
+                Plan a venue activity
+                <Sparkles className="h-4 w-4" />
+              </SquircleLink>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {venue.commandCenter.claimState === 'claimed' && venue.commandCenter.consoleUrl ? (
+                <Link
+                  href={venue.commandCenter.consoleUrl}
+                  className="inline-flex items-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
+                >
+                  Manage venue
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <ClaimVenueButton
+                  venueSlug={venue.slug}
+                  venueName={venue.name}
+                  pending={venue.commandCenter.claimState === 'pending'}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
+                  pendingClassName="inline-flex items-center justify-center rounded-full border border-amber-300/24 bg-amber-500/[0.08] px-4 py-2 text-sm font-semibold text-amber-100"
+                  requireAuthClassName="inline-flex items-center justify-center rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
+                />
+              )}
+              <Link
+                href={venue.commandCenter.contactUrl}
+                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-semibold text-white/72 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
+              >
+                {venue.commandCenter.contactLabel}
+              </Link>
+            </div>
+
+            <details className="group mt-4 rounded-2xl border border-white/8 bg-black/18 px-4 py-3">
+              <summary className="cursor-pointer list-none flex min-h-11 items-center text-xs font-bold text-white/75 transition group-open:text-white">
+                More venue tools
+              </summary>
+              <p className="mt-2 text-xs leading-5 text-white/42">
+                Optional pilots and evidence pages for authorized venue teams.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                <Link href={guestMissionPageHref} className="rounded-full border border-cyan-300/16 bg-cyan-500/[0.07] px-3 py-2 text-cyan-100/78 transition hover:text-white">
+                  Guest challenge pilot
+                </Link>
+                <Link href={baseCashHref} className="inline-flex items-center gap-1.5 rounded-full border border-[#f5c518]/18 bg-[#f5c518]/[0.07] px-3 py-2 text-[#f8dd72]/82 transition hover:text-white">
+                  <CreditCard className="h-3.5 w-3.5" />
+                  Venue credit · manual pilot
+                </Link>
+                {venue.commandCenter.claimState === 'claimed' && venue.commandCenter.consoleUrl ? (
+                  <>
+                    <Link href={venueReportHref} className="rounded-full border border-cyan-300/16 bg-cyan-500/[0.07] px-3 py-2 text-cyan-100/78 transition hover:text-white">
+                      Decision brief
+                    </Link>
+                    {hasVenueReceipt ? (
+                      <Link href={venueRecapHref} className="rounded-full border border-emerald-300/16 bg-emerald-500/[0.07] px-3 py-2 text-emerald-100/78 transition hover:text-white">
+                        Activation receipt
+                      </Link>
+                    ) : null}
+                    {repeatActivationHref ? (
+                      <Link href={repeatActivationHref} className="rounded-full border border-amber-300/16 bg-amber-500/[0.07] px-3 py-2 text-amber-100/78 transition hover:text-white">
+                        Repeat activation
+                      </Link>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+            </details>
+          </details>
+          <details className={atlas.fold}>
+            <summary><UsersRound aria-hidden="true" />Find a contributor for paid work</summary>
+            <div className="mt-4">
+                <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/22 to-transparent" />
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.25em] text-white/40">Top Creators For This Venue</p>
+                    <h2 className="mt-2 text-2xl font-bold">Invite someone who has contributed here</h2>
+                    <p className="mt-3 max-w-2xl text-sm text-white/60">
+                      Browse contributors and message them about the work you have in mind.
+                    </p>
+                  </div>
+                  <Link
+                    href={`/brands/portal?venue=${encodeURIComponent(venue.slug)}&compose=1`}
+                    className="inline-flex items-center gap-2 self-start rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-4 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
+                  >
+                    Draft paid work
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+
+                {topCreatorRoutes.length === 0 ? (
+                  <div className={`${insetCardClass} mt-5 px-4 py-5`}>
+                    <p className="text-sm text-white/78">
+                      No strong venue-fit creator yet.{' '}
+                      <Link href={fundChallengeHref} className="text-[#f8dd72] underline-offset-2 transition hover:underline">
+                        Fund the next drop
+                      </Link>{' '}
+                      and this recommendation layer will start filling itself in.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-5 grid gap-3 xl:grid-cols-2">
+                    {topCreatorRoutes.map((creator) => (
+                      <div
+                        key={`${creator.walletAddress}-${creator.creatorTag}`}
+                        className={`${insetCardClass} flex h-full min-w-0 flex-col overflow-hidden px-4 py-4`}
+                      >
+                        <div className="flex min-w-0 items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate text-lg font-bold text-white">{creator.creatorTag}</div>
+                            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-white/42">
+                              <span>{creator.trustLabel} L{creator.trustLevel}</span>
+                              <span className="rounded-full border border-cyan-400/18 bg-cyan-500/[0.08] px-2 py-0.5 text-cyan-100">
+                                {creator.trustScore} trust
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-3 gap-2">
+                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
+                            <div className="text-lg font-black text-white">{creator.marksHere}</div>
+                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">Marks</div>
+                          </div>
+                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
+                            <div className="text-lg font-black text-[#f8dd72]">{creator.firstMarksHere}</div>
+                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">First</div>
+                          </div>
+                          <div className="min-w-0 rounded-[16px] border border-white/10 bg-white/[0.03] px-2 py-2">
+                            <div className="text-lg font-black text-emerald-100">${Math.round(creator.totalEarned)}</div>
+                            <div className="truncate text-[10px] uppercase tracking-[0.12em] text-white/42">Earned</div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-white/58">
+                            {creator.completedDares} wins total
+                          </span>
+                          <span className="rounded-full border border-cyan-400/18 bg-cyan-500/[0.08] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-cyan-100">
+                            {formatCompactAudience(creator.followerCount)} audience
+                          </span>
+                        </div>
+
+                        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                          <Link
+                            href={creator.href}
+                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-fuchsia-400/24 bg-fuchsia-500/[0.1] px-3 py-2 text-sm font-semibold text-fuchsia-100 shadow-[0_12px_22px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-[1px] hover:border-fuchsia-300/38 hover:bg-fuchsia-500/[0.14]"
+                          >
+                            Invite to a paid dare
+                            <ArrowRight className="h-4 w-4" />
+                          </Link>
+                          <Link
+                            href={`/creator/${encodeURIComponent(creator.creatorTag)}`}
+                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-white/72 transition hover:-translate-y-[1px] hover:border-white/18 hover:bg-white/[0.08] hover:text-white"
+                          >
+                            Profile
+                          </Link>
+                          <Link
+                            href={`/chat?creator=${encodeURIComponent(creator.creatorTag)}&venue=${encodeURIComponent(venue.slug)}&subject=${encodeURIComponent(`${venue.name} creator route: ${creator.creatorTag}`)}&source=venue-profile`}
+                            className="inline-flex min-w-0 items-center justify-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-500/[0.08] px-3 py-2 text-sm font-semibold text-cyan-100 transition hover:-translate-y-[1px] hover:border-cyan-300/34 hover:bg-cyan-500/[0.12] sm:col-span-2"
+                          >
+                            Message
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+          </details>
+          <div className={atlas.related}>
+            <RelatedDiscovery kind="VENUE" targetKey={venue.slug} />
           </div>
         </section>
-        <section className="bd-surface mt-6 p-5"><RelatedDiscovery kind="VENUE" targetKey={venue.slug} /></section>
       </main>
     </VenuePageShell>
   );
