@@ -4,7 +4,6 @@ import MapRouteChromeGuard from './MapRouteChromeGuard';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { approximateMapArea } from '@/lib/map-entry';
-import MapListEntry from '@/components/maps/MapListEntry';
 
 export const metadata: Metadata = {
   title: 'BaseDare Map — Places, Adventures & Meetups',
@@ -58,9 +57,7 @@ export default async function MapPage({ searchParams }: { searchParams: MapSearc
   return (
     <div className="bd-atlas-map relative min-h-screen overflow-hidden bg-[#02030a] font-display">
       <MapRouteChromeGuard />
-      <RealWorldMapClient approximateArea={approximateArea} />
-      {/* The Board is the list view of this map area. Preserve exact-pin context. */}
-      <MapListEntry queryString={boardQuery.toString()} />
+      <RealWorldMapClient approximateArea={approximateArea} boardQueryString={boardQuery.toString()} />
     </div>
   );
 }

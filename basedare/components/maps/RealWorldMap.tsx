@@ -134,8 +134,13 @@ import type { VenueLegend, VenueMemorySummary, VenueProfileSummary, VenueSession
 import { buildVenueActivationIntakeHref, buildVenueChallengeCreateHref } from '@/lib/venue-launch';
 import ProofReel from '@/components/maps/ProofReel';
 import MapLegend from '@/components/maps/MapLegend';
+import MapFreeAdventures from '@/components/maps/MapFreeAdventures';
 import { BOAT_CREW_SPRITE, MAP_RELIC_GLYPH } from '@/components/maps/map-symbols';
-import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID } from '@/components/maps/night-atlas-style';
+import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID, NIGHT_ATLAS_COAST_HALO_ID } from '@/components/maps/night-atlas-style';
+import { NIGHT_ATLAS_RETICLE } from '@/components/maps/atlas-selection';
+import { AtlasMapHeader, AtlasNearbyList, AtlasPlaceSummary, type AtlasNearbyRow } from '@/components/maps/AtlasDiscoveryUI';
+import MapListEntry from '@/components/maps/MapListEntry';
+import { CHAOS_QUESTS } from '@/lib/chaos-quests';
 import ProofMomentSheet from '@/components/maps/ProofMomentSheet';
 import MeetupComposerSheet from '@/components/maps/MeetupComposerSheet';
 import LayerReelBar from '@/components/maps/LayerReelBar';
@@ -1613,7 +1618,7 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
   const muted = preset === 'noir';
 
   layers.forEach((layer) => {
-    if (layer.id === NIGHT_ATLAS_COAST_ID) return;
+    if (layer.id === NIGHT_ATLAS_COAST_ID || layer.id === NIGHT_ATLAS_COAST_HALO_ID) return;
     try {
       if (layer.type === 'background') {
         map.setPaintProperty(layer.id, 'background-color', muted ? '#101218' : '#18162b');
@@ -1626,7 +1631,7 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
         if (layerId.includes('water')) {
           map.setPaintProperty(layer.id, 'fill-color', muted ? '#080e17' : '#051726');
           map.setPaintProperty(layer.id, 'fill-opacity', muted ? 0.82 : 1);
-          map.setPaintProperty(layer.id, 'fill-outline-color', muted ? '#26303d' : 'rgba(120,231,235,0.48)');
+          map.setPaintProperty(layer.id, 'fill-outline-color', muted ? '#26303d' : 'rgba(52,151,159,0.3)');
           return;
         }
 
@@ -1705,10 +1710,9 @@ function tuneMapLibreBaseStyle(map: MapLibreMap, preset: MapPreset) {
   try {
     const coast = getNightAtlasCoast(style, preset);
     if (coast) {
-      if (map.getLayer(NIGHT_ATLAS_COAST_ID)) {
-        map.setLayoutProperty(NIGHT_ATLAS_COAST_ID, 'visibility', muted ? 'none' : 'visible');
-      } else if (!muted) {
-        addMapLibreLayer(map, coast.layer, coast.beforeId);
+      for (const layer of [coast.halo, coast.layer]) {
+        if (map.getLayer(layer.id)) map.setLayoutProperty(layer.id, 'visibility', muted ? 'none' : 'visible');
+        else if (!muted) addMapLibreLayer(map, layer, coast.beforeId);
       }
     }
   } catch {
@@ -2132,25 +2136,30 @@ function ensureMapLibreDareLayers(
     },
   });
 
-  addMapLibreLayer(
-    map,
-    {
+  // The Classic reticle lives on the selected pin, not on a second wide
+  // geo circle. Leave a tiny location point for an unregistered selection.
+  const selectedPulsePaint: import('maplibre-gl').CircleLayerSpecification['paint'] = {
+    'circle-pitch-alignment': 'map',
+    'circle-radius': preset === 'classic' ? 2 : ['interpolate', ['linear'], ['zoom'], 10, 34, 16, 92],
+    'circle-color': '#f8dd72',
+    'circle-opacity': preset === 'classic' ? 0 : 0.035,
+    'circle-blur': preset === 'classic' ? 0 : 0.38,
+    'circle-stroke-width': preset === 'classic' ? .6 : 2.4,
+    'circle-stroke-color': '#f8dd72',
+    'circle-stroke-opacity': preset === 'classic' ? .4 : .72,
+  };
+  if (map.getLayer('basedare-selected-pulse')) {
+    for (const key of Object.keys(selectedPulsePaint) as (keyof NonNullable<typeof selectedPulsePaint>)[]) {
+      map.setPaintProperty('basedare-selected-pulse', key, selectedPulsePaint[key]);
+    }
+  } else {
+    addMapLibreLayer(map, {
       id: 'basedare-selected-pulse',
       type: 'circle',
       source: MAPLIBRE_SELECTED_SOURCE_ID,
-      paint: {
-        'circle-pitch-alignment': 'map',
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 34, 16, 92],
-        'circle-color': '#f8dd72',
-        'circle-opacity': 0.035,
-        'circle-blur': 0.38,
-        'circle-stroke-width': 2.4,
-        'circle-stroke-color': '#f8dd72',
-        'circle-stroke-opacity': 0.72,
-      },
-    },
-    firstSymbolLayerId
-  );
+      paint: selectedPulsePaint,
+    }, firstSymbolLayerId);
+  }
 
   addMapLibreLayer(
     map,
@@ -3227,7 +3236,7 @@ function createPeebearMarkerHtml({
       ${showRipple ? `<span class="peebear-ripple peebear-ripple--${visualState === 'pending' ? 'pending' : pulse}"></span>` : ''}
       ${relicSignal.label && !compact ? `<span class="relic-signal-tab relic-signal-tab--${relicSignal.kind}"><span class="relic-signal-emblem" aria-hidden="true">${signalGlyph}</span><span class="relic-signal-copy">${escapeMarkerAttribute(relicSignal.label)}</span></span>` : ''}
       ${relicSignal.kind === 'update' ? '<span class="relic-update-pulse" title="Recent verified update" aria-hidden="true"></span>' : ''}
-      ${active ? '<span class="atlas-select-anchor" aria-hidden="true"></span>' : ''}
+      ${active ? NIGHT_ATLAS_RETICLE : ''}
       <span class="adventure-place-object adventure-place-object--${visualState} relic-category-object--${adventureSprite}" aria-hidden="true">
         <span class="adventure-sprite adventure-sprite--${adventureSprite}"></span>
       </span>
@@ -3432,7 +3441,7 @@ function renderProofPreview(tag: PlaceTagItem, options?: { compact?: boolean }) 
   );
 }
 
-export default function RealWorldMap({ approximateArea = null }: { approximateArea?: MapArea|null }) {
+export default function RealWorldMap({ approximateArea = null, boardQueryString }: { approximateArea?: MapArea | null; boardQueryString?: string }) {
   const { address, isConnected } = useAccount();
   const { signMessageAsync } = useSignMessage();
   const { data: creatorSession } = useSession();
@@ -3643,6 +3652,17 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [isMapFullscreenMobile, setIsMapFullscreenMobile] = useState(false);
   const [mapToolsOpen, setMapToolsOpen] = useState(false);
+  const [atlasListOpen, setAtlasListOpen] = useState(false);
+  const [atlasGuidesOpen, setAtlasGuidesOpen] = useState(false);
+  const [atlasCameraOpen, setAtlasCameraOpen] = useState(false);
+  const atlasMapButtonRef = useRef<HTMLButtonElement | null>(null);
+  const atlasToolsPanelRef = useRef<HTMLDivElement | null>(null);
+  const atlasSearchInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (mapToolsOpen && window.matchMedia('(pointer: fine)').matches) {
+      atlasSearchInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [mapToolsOpen]);
   const mapToolsToggleRef = useRef<HTMLButtonElement | null>(null);
   const [startProofDockDismissed, setStartProofDockDismissed] = useState(false);
   const [adventureMode, setAdventureMode] = useState(false);
@@ -7815,7 +7835,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
   );
 
   const selectedPlaceNeedsDedicatedMarker = useMemo(() => {
-    if (!selectedPlace || mapZoom < 14) {
+    if (!selectedPlace || (mapZoom < 14 && !selectedPlace.slug)) {
       return false;
     }
 
@@ -7914,13 +7934,15 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
   }, [dismissNearbyDareTray, nearbyDarePanelCollapsed, showNearbyDareTray]);
   const hasSaveSpotPanel = Boolean(saveSpotDraft || selectedPrivateMapSpot);
   const showCompactSelectedPlacePanel = Boolean(
-    isMobileViewport && selectedPlace && !selectedPlacePanelExpanded && !hasSaveSpotPanel
+    selectedPlace && !selectedPlacePanelExpanded && !hasSaveSpotPanel
   );
   const selectedPlacePanelWrapClass = isMobileViewport
     ? `selected-place-panel-wrap absolute inset-x-2 bottom-2 z-30 ${
         showCompactSelectedPlacePanel ? 'selected-place-panel-wrap--compact' : ''
       } ${hasSaveSpotPanel ? 'selected-place-panel-wrap--save-spot' : ''}`
-    : 'selected-place-panel-wrap absolute bottom-4 left-1/2 z-30 w-[min(calc(100%-1rem),28rem)] -translate-x-1/2 md:left-auto md:translate-x-0';
+    : showCompactSelectedPlacePanel
+      ? 'selected-place-panel-wrap selected-place-panel-wrap--compact absolute z-30'
+      : 'selected-place-panel-wrap absolute bottom-4 left-1/2 z-30 w-[min(calc(100%-1rem),28rem)] -translate-x-1/2 md:left-auto md:translate-x-0';
   const beginMapSheetDrag = useCallback(
     (target: MapSheetDragTarget, event: ReactPointerEvent<HTMLElement>) => {
       if (!isMobileViewport || (event.pointerType === 'mouse' && event.button !== 0)) {
@@ -9060,6 +9082,19 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
     triggerHaptic('selection');
   }, [footprintMarks.length, openNearbyDareTray]);
 
+  const focusAtlasSurfBreak = useCallback((point: (typeof visibleSurfBreakPoints)[number]) => {
+    const place = nearbyPlaceBySlug.get(point.venueSlug);
+    setTargetCenter([point.latitude, point.longitude]);
+    setTargetZoom(Math.max(14, Math.round(mapZoom)));
+    if (place) {
+      focusExistingPlace(place);
+      setTargetCenter([point.latitude, point.longitude]);
+      return;
+    }
+    triggerHaptic('selection');
+    router.push(`/map?place=${encodeURIComponent(point.venueSlug)}`);
+  }, [focusExistingPlace, mapZoom, nearbyPlaceBySlug, router]);
+
   const selectedPlaceMarkerHtml = useMemo(() => {
     if (!selectedPlace) {
       return null;
@@ -9370,7 +9405,6 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
     });
 
     visibleSurfBreakPoints.forEach((point) => {
-      const place = nearbyPlaceBySlug.get(point.venueSlug);
       addMarker({
         key: `surf-break:${point.id}`,
         latitude: point.latitude,
@@ -9378,19 +9412,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
         html: createSurfBreakMarkerHtml(point.label),
         className: 'basedare-maplibre-marker basedare-maplibre-marker--surf-break',
         anchor: 'center',
-        onClick: () => {
-          setTargetCenter([point.latitude, point.longitude]);
-          setTargetZoom(Math.max(14, Math.round(mapZoom)));
-
-          if (place) {
-            focusExistingPlace(place);
-            setTargetCenter([point.latitude, point.longitude]);
-            return;
-          }
-
-          triggerHaptic('selection');
-          router.push(`/map?place=${encodeURIComponent(point.venueSlug)}`);
-        },
+        onClick: () => focusAtlasSurfBreak(point),
       });
     });
 
@@ -9606,6 +9628,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
     nearbyPlaceBySlug,
     privateMapSpots,
     focusPrivateSpot,
+    focusAtlasSurfBreak,
     handlePrivateSpotDragEnd,
     handleAdventureActivitySelect,
     localSignals,
@@ -10971,6 +10994,74 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
     </div>
   ) : null;
 
+  const handleAtlasList = (open: boolean) => {
+    setAtlasListOpen(open);
+    if (open) {
+      setMapToolsOpen(false);
+      closeSearchPopover();
+    }
+  };
+  const closeAtlasList = () => {
+    handleAtlasList(false);
+    atlasMapButtonRef.current?.focus({ preventScroll: true });
+  };
+  const atlasRows: AtlasNearbyRow[] = atlasListOpen ? [
+    ...filteredNearbyPlaces.filter(place => !SIARGAO_CANONICAL_SURF_BREAK_VENUE_SLUGS.has(place.slug)).map((place): AtlasNearbyRow => ({
+      id: place.id,
+      name: place.name,
+      kind: getAdventurePlaceSprite({ categories: place.categories, venueName: place.name, venueSlug: place.slug, challengeLiveCount: place.activeDareCount }),
+      selected: place.id === selectedPlace?.placeId || place.slug === selectedPlace?.slug,
+      keywords: place.categories.join(' '),
+      onSelect: () => {
+        setSelectedPlacePanelExpanded(false);
+        focusExistingPlace(place);
+        closeAtlasList();
+      },
+    })),
+    ...visibleSurfBreakPoints.map((point): AtlasNearbyRow => ({
+      id: `surf:${point.id}`,
+      name: `${point.label} · Break`,
+      kind: 'reef',
+      selected: selectedPlace?.slug === point.venueSlug && SIARGAO_CANONICAL_SURF_BREAK_VENUE_SLUGS.has(point.venueSlug),
+      onSelect: () => {
+        setSelectedPlacePanelExpanded(false);
+        focusAtlasSurfBreak(point);
+        closeAtlasList();
+      },
+    })),
+  ] : [];
+  const atlasArea = { lat: discoveryArea.lat, lng: discoveryArea.lng, label: discoveryArea.label, timeZone: discoveryArea.timeZone };
+  const withinDiscoveryArea = calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25;
+  const atlasGuideArea = {
+    lat: adventureCenter.latitude,
+    lng: adventureCenter.longitude,
+    label: withinDiscoveryArea ? discoveryArea.label : 'Selected map area',
+    timeZone: recommendationTimeZone ?? (withinDiscoveryArea ? discoveryArea.timeZone : undefined),
+  };
+  const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
+  const atlasSelectedSprite = selectedPlace ? getAdventurePlaceSprite({
+    categories: selectedPlace.categories, venueName: selectedPlace.name, venueSlug: selectedPlace.slug,
+    challengeLiveCount: selectedPlace.activeDareCount ?? 0,
+  }) : null;
+  const zoomAtlasSelection = () => {
+    const map = mapInstanceRef.current;
+    if (!map || !selectedPlace) return;
+    map.easeTo({
+      center: [selectedPlace.longitude, selectedPlace.latitude],
+      zoom: Math.max(map.getZoom(), 16),
+      offset: isMobileViewport ? [0, -78] : [0, 0],
+      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 550,
+    });
+  };
+  const adjustAtlasPerspective = (direction: 'north' | 'perspective') => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+    if (direction === 'north') map.easeTo({ bearing: 0, duration });
+    else map.easeTo({ pitch: map.getPitch() > 3 ? 0 : getDefaultMapCamera(isMobileViewport).pitch, duration });
+    triggerHaptic('selection');
+  };
+
   return (
     <section
       className={
@@ -10986,11 +11077,16 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
 
         <div
           onPointerDownCapture={(event) => {
-            if (!searchPopoverOpen) return;
             const target = event.target;
-            if (target instanceof Node && searchShellRef.current?.contains(target)) return;
-            closeSearchPopover();
+            if (!(target instanceof Node)) return;
+            if (mapToolsOpen && !atlasToolsPanelRef.current?.contains(target) && !mapToolsToggleRef.current?.contains(target)) {
+              setMapToolsOpen(false);
+              closeSearchPopover();
+            } else if (searchPopoverOpen && !searchShellRef.current?.contains(target)) {
+              closeSearchPopover();
+            }
           }}
+          data-atlas-list={atlasListOpen ? 'true' : 'false'}
           data-immersive={isImmersiveMobile ? 'true' : 'false'}
           className={`map-shell-frame relative overflow-hidden border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.05)_0%,rgba(9,7,19,0.96)_18%,rgba(5,4,14,0.98)_100%)] shadow-[0_30px_120px_rgba(0,0,0,0.58),0_0_42px_rgba(34,211,238,0.08),inset_0_1px_0_rgba(255,255,255,0.1),inset_0_-18px_24px_rgba(0,0,0,0.26)] ${isImmersiveMobile ? 'fixed inset-0 z-[95] flex h-[100dvh] flex-col rounded-none border-0 shadow-none' : 'rounded-[34px]'}`}
           style={
@@ -11003,20 +11099,18 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
               : undefined
           }
         >
-          {!isImmersiveMobile ? (
-            <HoneyGooAccent className="absolute right-7 top-[-2px] z-[32] hidden xl:block" size="sm" />
-          ) : null}
           <div className="map-card-ambient pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,rgba(168,85,247,0.12),transparent_28%),radial-gradient(circle_at_85%_100%,rgba(34,211,238,0.12),transparent_30%)]" />
 
           <div className="map-mobile-toolbar">
             <button ref={mapToolsToggleRef} type="button" className="map-tools-toggle bd-action" aria-expanded={mapToolsOpen} aria-controls="map-search-tools" onClick={() => {
+              setAtlasListOpen(false);
               setMapToolsOpen((open) => !open);
               setMapAttentionGuideOpen(false); setAdventurePanelOpen(false);
               closeSearchPopover();
             }}>
               <Search className="h-4 w-4 shrink-0 text-cyan-200" aria-hidden="true" />
               <span className="min-w-0 truncate">{discoveryReady ? discoveryArea.label : browseArea.label}</span>
-              <span className="ml-auto shrink-0 text-xs text-white/65">Search & filters</span>
+              <span className="sr-only">Search & filters</span>
             </button>
             <button type="button" onClick={handleMapFullscreenToggle} className={`map-fullscreen-toggle ${isImmersiveMobile ? 'map-fullscreen-toggle--active' : ''}`} aria-label={isImmersiveMobile ? 'Show navigation' : 'Expand map full screen'} title={isImmersiveMobile ? 'Show navigation' : 'Expand map'}>
               {isImmersiveMobile ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -11024,6 +11118,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
           </div>
           <div
             id="map-search-tools"
+            ref={atlasToolsPanelRef}
             data-tools-open={mapToolsOpen ? 'true' : 'false'}
             onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setMapToolsOpen(false); closeSearchPopover(); mapToolsToggleRef.current?.focus(); } }}
             className={`map-command-header relative z-20 flex shrink-0 flex-col gap-1.5 border-b border-white/8 ${
@@ -11034,23 +11129,12 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
               <h2 className="text-sm font-black text-white">Search & filters</h2>
               <button type="button" className="bd-action !min-h-11 !px-3 !text-xs" onClick={() => { setMapToolsOpen(false); closeSearchPopover(); mapToolsToggleRef.current?.focus(); }}>Back to map <X className="h-4 w-4" aria-hidden="true" /></button>
             </div>
-            <MapAreaPicker label={discoveryReady ? discoveryArea.label : browseArea.label} approximate={approximateBrowseArea} locating={locating} locationMessage={locationMessage} onLocate={requestApproximateLocation} onSelect={handleMapAreaSelect} />
-            <details ref={pinHelpRef} open={pinHelpOpen} onToggle={event => setPinHelpOpen(event.currentTarget.open)} className="rounded-2xl border border-white/10 bg-black/20 px-3 text-xs text-white/65">
-              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold text-cyan-100"><MapPin className="h-4 w-4" aria-hidden="true" />Add pins & updates</summary>
-              <p className="leading-5">Find the place with search or tap a named place on the map. Open its card, then choose <strong className="text-white">Add an update</strong> or <strong className="text-white">Verify this place</strong>.</p>
-              <p className="mt-2 leading-5">Public updates need sign-in, a current photo/video and nearby location. A new place is connected through that flow; the update waits for review unless a trusted check-in qualifies it for approval.</p>
-              <button type="button" className="min-h-11 font-bold text-amber-100" onClick={() => { setMapToolsOpen(false); openProofForSelectedPlace(); }}>Add an update at a place →</button>
-              <p className="pb-3 leading-5"><strong className="text-white">Save spot</strong> keeps a personal pin on this device. It does not add a public place or prove a visit.</p>
-            </details>
-            {locationMessage ? <p role="status" className="map-location-message px-1 text-xs leading-5 text-amber-100">{locationMessage}</p> : null}
-            {mapReady && nearbyPlaces.length === 0 ? <div role="status" className="map-read-status flex h-11 items-center gap-2 px-1 text-[11px] text-white/60">
-              <span className="min-w-0 flex-1 truncate">{nearbyReadStatus === 'loading' ? 'Checking BaseDare places…' : nearbyReadStatus === 'error' ? 'Places couldn’t load.' : 'No BaseDare places here yet.'}</span>
-              {nearbyReadStatus === 'error' ? <button type="button" className="min-h-11 shrink-0 font-bold text-cyan-100" onClick={()=>{const center=mapInstanceRef.current?.getCenter();if(center)void fetchNearbyPlaces(center.lat,center.lng,mapInstanceRef.current?.getZoom()??12);}}>Retry places</button> : nearbyReadStatus === 'ready' ? <Link className="inline-flex min-h-11 shrink-0 items-center font-bold text-cyan-100" href={adventureHref(undefined,undefined,{lat:adventureCenter.latitude,lng:adventureCenter.longitude,label:discoveryArea.label})}>Try an adventure →</Link> : null}
-            </div> : null}
             <div ref={searchShellRef} className="map-place-search relative w-full max-w-xl">
               <div className="bd-dent-surface bd-dent-surface--soft flex items-center gap-3 rounded-[22px] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(8,9,16,0.94)_100%)] px-4 py-2.5">
                 <Search className="h-4 w-4 text-cyan-200" />
                 <input
+                  ref={atlasSearchInputRef}
+                  aria-label="Search places"
                   value={searchQuery}
                   onFocus={() => setSearchPopoverOpen(true)}
                   onChange={(event) => {
@@ -11100,6 +11184,8 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                         setSearchQuery(result.name);
                         closeSearchPopover();
                         setMapToolsOpen(false);
+                        mapToolsToggleRef.current?.focus({ preventScroll: true });
+                        setSelectedPlacePanelExpanded(false);
                         setSelectedPlace({
                           placeId: result.placeId,
                           slug: result.slug,
@@ -11147,6 +11233,27 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                 </div>
               ) : null}
             </div>
+
+            {selectedPlace && !hasSaveSpotPanel && !selectedPlacePanelExpanded ? (
+              <button type="button" className="atlas-tools-place-actions" onClick={() => {
+                setMapToolsOpen(false);
+                closeSearchPopover();
+                setSelectedPlacePanelExpanded(true);
+              }}>Selected place controls →</button>
+            ) : null}
+            <MapAreaPicker label={discoveryReady ? discoveryArea.label : browseArea.label} approximate={approximateBrowseArea} locating={locating} locationMessage={locationMessage} onLocate={requestApproximateLocation} onSelect={handleMapAreaSelect} />
+            <details ref={pinHelpRef} open={pinHelpOpen} onToggle={event => setPinHelpOpen(event.currentTarget.open)} className="rounded-2xl border border-white/10 bg-black/20 px-3 text-xs text-white/65">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold text-cyan-100"><MapPin className="h-4 w-4" aria-hidden="true" />Add pins & updates</summary>
+              <p className="leading-5">Find the place with search or tap a named place on the map. Open its card, then choose <strong className="text-white">Add an update</strong> or <strong className="text-white">Verify this place</strong>.</p>
+              <p className="mt-2 leading-5">Public updates need sign-in, a current photo/video and nearby location. A new place is connected through that flow; the update waits for review unless a trusted check-in qualifies it for approval.</p>
+              <button type="button" className="min-h-11 font-bold text-amber-100" onClick={() => { setMapToolsOpen(false); openProofForSelectedPlace(); }}>Add an update at a place →</button>
+              <p className="pb-3 leading-5"><strong className="text-white">Save spot</strong> keeps a personal pin on this device. It does not add a public place or prove a visit.</p>
+            </details>
+            {locationMessage ? <p role="status" className="map-location-message px-1 text-xs leading-5 text-amber-100">{locationMessage}</p> : null}
+            {mapReady && nearbyPlaces.length === 0 ? <div role="status" className="map-read-status flex h-11 items-center gap-2 px-1 text-[11px] text-white/60">
+              <span className="min-w-0 flex-1 truncate">{nearbyReadStatus === 'loading' ? 'Checking BaseDare places…' : nearbyReadStatus === 'error' ? 'Places couldn’t load.' : 'No BaseDare places here yet.'}</span>
+              {nearbyReadStatus === 'error' ? <button type="button" className="min-h-11 shrink-0 font-bold text-cyan-100" onClick={()=>{const center=mapInstanceRef.current?.getCenter();if(center)void fetchNearbyPlaces(center.lat,center.lng,mapInstanceRef.current?.getZoom()??12);}}>Retry places</button> : nearbyReadStatus === 'ready' ? <Link className="inline-flex min-h-11 shrink-0 items-center font-bold text-cyan-100" href={adventureHref(undefined,undefined,{lat:adventureCenter.latitude,lng:adventureCenter.longitude,label:discoveryArea.label})}>Try an adventure →</Link> : null}
+            </div> : null}
 
             <div className="map-top-control-stack">
               <div className="map-status-rail">
@@ -11405,6 +11512,8 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
           <div
             ref={mapViewportRef}
             data-map-preset={mapPreset}
+            data-atlas-guides={atlasGuidesOpen || adventurePanelOpen || mapAttentionGuideOpen ? 'true' : 'false'}
+            data-atlas-list={atlasListOpen ? 'true' : 'false'}
             data-layer-filter={effectiveLayerFilter}
             data-adventure-mode={adventureMode ? 'true' : 'false'}
             data-attention-intent={mapAttentionIntent ?? 'unset'}
@@ -11412,7 +11521,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
             data-attention-guide={
               mapAttentionGuideOpen && !selectedPlace && !selectedMeetup ? 'true' : 'false'
             }
-            data-crosshair={!isMobileViewport ? 'true' : undefined}
+            data-crosshair={!isMobileViewport && atlasCameraOpen ? 'true' : undefined}
             className={`map-container-wrapper basedare-maplibre-map basedare-maplibre-map--${mapPreset} relative overflow-hidden ${
               isImmersiveMobile
                 ? 'map-container-wrapper--immersive min-h-0 flex-1'
@@ -11428,7 +11537,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
             <div className="adventure-map-atmosphere pointer-events-none absolute inset-0 z-[2]" aria-hidden="true" />
 
             <AdventureMapOverlay
-              adventureArea={{ lat: adventureCenter.latitude, lng: adventureCenter.longitude, label: calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25 ? discoveryArea.label : 'Selected map area', timeZone: recommendationTimeZone ?? (calculateDistance(adventureCenter.latitude, adventureCenter.longitude, discoveryArea.lat, discoveryArea.lng) < 25 ? discoveryArea.timeZone : undefined) }}
+              adventureArea={atlasGuideArea}
               nightPlaces={nearbyPlaces.map(place => ({ id: place.id, slug: place.slug, name: place.name }))}
               enabled={adventureMode}
               panelOpen={adventurePanelOpen}
@@ -11548,16 +11657,41 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
             <div className="starfield pointer-events-none absolute inset-0 z-[5]" />
             <div className="scanlines pointer-events-none absolute inset-0 z-[6]" />
             <div className="glass-haze pointer-events-none absolute inset-0 z-[7]" />
-            {!isMobileViewport ? (
-              // Stays mounted during gestures; [data-map-moving='true'] CSS hides
-              // it. Unmount/remount per gesture was itself a visible pop.
-              <MapCrosshair
-                containerRef={mapViewportRef}
-                horizontalColor="rgba(184, 127, 255, 0.82)"
-                verticalColor="rgba(245, 197, 24, 0.82)"
-              />
+            {!isMobileViewport && atlasCameraOpen ? (
+              <MapCrosshair containerRef={mapViewportRef} horizontalColor="rgba(184,127,255,.82)" verticalColor="rgba(245,197,24,.82)" />
             ) : null}
-            <MapLegend className={showNearbyDareTray && !nearbyDarePanelCollapsed ? 'hidden md:block' : ''} />
+            <AtlasMapHeader showingList={atlasListOpen} setShowingList={handleAtlasList} mapButtonRef={atlasMapButtonRef} />
+            <MapLegend />
+            {atlasListOpen ? (
+              <AtlasNearbyList
+                areaLabel={siargaoGuideAvailable ? 'Siargao' : discoveryReady ? discoveryArea.label : browseArea.label}
+                rows={atlasRows}
+                status={nearbyReadStatus}
+                idea={discoveryReady && atlasCoconut ? { title: atlasCoconut.title, minutes: atlasCoconut.minutes, href: adventureHref(atlasCoconut.id, undefined, atlasArea) } : undefined}
+                onClose={closeAtlasList}
+                footer={<>
+                  <MapListEntry queryString={boardQueryString ?? 'source=map'} inline />
+                  <button type="button" onClick={() => {
+                    setAtlasListOpen(false);
+                    setMapToolsOpen(true);
+                  }}>Location &amp; filters</button>
+                </>}
+              />
+            ) : (
+              <>
+                <button type="button" className="atlas-guides-button" aria-controls="atlas-map-guide-content" aria-expanded={atlasGuidesOpen || adventurePanelOpen || mapAttentionGuideOpen}
+                  onClick={() => {
+                    if (atlasGuidesOpen || adventurePanelOpen || mapAttentionGuideOpen) {
+                      setAtlasGuidesOpen(false);
+                      setAdventurePanelOpen(false);
+                      setMapAttentionGuideOpen(false);
+                    } else {
+                      setAtlasGuidesOpen(true);
+                    }
+                  }}>Guides</button>
+                <MapFreeAdventures area={atlasGuideArea} now={recommendationNow} />
+              </>
+            )}
             {showStartProofDock ? (
               <>
                 <div className="map-first-proof-dock absolute right-3 top-[4.25rem] z-[11] w-[min(calc(100%-1.5rem),21rem)] rounded-[28px] border border-[#f5c518]/22 bg-[radial-gradient(circle_at_12%_0%,rgba(245,197,24,0.18),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.095)_0%,rgba(9,10,18,0.94)_34%,rgba(4,5,11,0.985)_100%)] p-3 shadow-[0_20px_48px_rgba(0,0,0,0.42),0_0_28px_rgba(245,197,24,0.1),inset_0_1px_0_rgba(255,255,255,0.1),inset_0_-12px_18px_rgba(0,0,0,0.24)] backdrop-blur-xl md:right-5 md:top-[4.75rem]">
@@ -11916,8 +12050,13 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
               </div>
             ) : null}
             <div
-              className="map-navigation-controls absolute z-[9] flex flex-col gap-2"
+              className="map-navigation-controls absolute z-[16] flex flex-col gap-2"
             >
+              <button type="button" className="atlas-camera-north" aria-label="Point map north" title="Point north" onClick={() => adjustAtlasPerspective('north')}>
+                <svg width="24" height="24" viewBox="0 0 36 36" aria-hidden="true" style={{ transform: `rotate(${-mapBearing}deg)` }}>
+                  <path d="m18 2 7 19-7-4-7 4z" fill="#ffd06d" /><path d="m18 34 7-11-7 4-7-4z" fill="#b6a4e8" />
+                </svg>
+              </button>
               <button
                 type="button"
                 onClick={requestApproximateLocation}
@@ -11968,8 +12107,11 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                   <Minus className="h-4 w-4" />
                 </button>
               </div>
-            </div>
-            <div className="map-orbit-console pointer-events-auto absolute right-5 top-6 z-[15] hidden overflow-hidden rounded-[18px] border border-cyan-100/18 bg-[linear-gradient(180deg,rgba(16,25,36,0.88),rgba(5,8,15,0.94))] shadow-[0_18px_40px_rgba(0,0,0,0.42),0_0_22px_rgba(34,211,238,0.09),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl lg:block">
+              <button type="button" className="atlas-camera-tilt" aria-label={mapPitch > 3 ? 'Switch to flat map' : 'Switch to 3D map'}
+                onClick={() => adjustAtlasPerspective('perspective')}>{mapPitch > 3 ? '2D' : '3D'}</button>
+              <details className="atlas-camera-more" onToggle={event => setAtlasCameraOpen(event.currentTarget.open)}>
+                <summary aria-label="More camera controls">···</summary>
+                <div className="map-orbit-console atlas-orbit-popover">
               <div className="flex items-center justify-between border-b border-white/10 px-2.5 py-1 text-[7px] font-black uppercase tracking-[0.16em] text-cyan-100/72">
                 <span>Orbit</span>
                 <span>{mapCameraPitchLabel}</span>
@@ -11992,6 +12134,8 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                 <span>North</span>
                 <span className="text-white/34">{mapCameraBearingLabel}</span>
               </button>
+                </div>
+              </details>
             </div>
             {!mapReady ? (
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-[rgba(3,5,12,0.74)] backdrop-blur-sm">
@@ -12021,103 +12165,32 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
               </div>
             ) : null}
 
-            {selectedPlace ? (
+            {selectedPlace && !atlasListOpen ? (
               <div
                 className={selectedPlacePanelWrapClass}
                 style={selectedPlacePanelDragStyle}
                 data-sheet-dragging={mapSheetDrag?.target === 'selected-place' ? 'true' : undefined}
               >
-                {showCompactSelectedPlacePanel ? (
-                  <div className={`${mapPanelShellClass} selected-place-compact-dock place-panel-popup`}>
-                    <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/24 to-transparent" />
-                    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_16%_0%,rgba(34,211,238,0.16),transparent_26%),radial-gradient(circle_at_88%_100%,rgba(168,85,247,0.15),transparent_32%),linear-gradient(180deg,rgba(255,255,255,0.055)_0%,transparent_38%,rgba(0,0,0,0.2)_100%)]" />
-                    <div className="pointer-events-none absolute inset-[1px] rounded-[27px] border border-white/6" />
-                    <div className="relative z-10 px-3 pb-3 pt-2.5">
-                      <button
-                        type="button"
-                        onPointerDown={(event) => beginMapSheetDrag('selected-place', event)}
-                        onPointerMove={(event) => updateMapSheetDrag('selected-place', event)}
-                        onPointerUp={(event) => finishMapSheetDrag('selected-place', event)}
-                        onPointerCancel={(event) => cancelMapSheetDrag('selected-place', event)}
-                        onClick={() => {
-                          if (consumeMapSheetDragClick()) {
-                            return;
-                          }
-                          triggerHaptic('selection');
-                          setSelectedPlacePanelExpanded(true);
-                        }}
-                        className="map-sheet-drag-handle mx-auto mb-2 flex h-6 w-28 items-center justify-center rounded-full"
-                        aria-label="Drag up for venue details"
-                        title="Drag up for venue details"
-                      >
-                        <span className="map-sheet-drag-bar" />
-                      </button>
-                      <div className="flex items-start gap-3">
-                        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[18px] border border-cyan-200/18 bg-[linear-gradient(180deg,rgba(34,211,238,0.13),rgba(5,7,15,0.92))] text-xl shadow-[0_14px_26px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.1)]">
-                          {selectedVenueProfile?.profileImageUrl ? (
-                            <Image
-                              src={selectedVenueProfile.profileImageUrl}
-                              alt=""
-                              fill
-                              sizes="44px"
-                              className="object-cover"
-                              unoptimized
-                            />
-                          ) : (
-                            <span aria-hidden="true">
-                              {selectedVenueProfile?.primaryLegend.emoji ?? '*'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="truncate text-[1.05rem] font-black leading-tight text-white">
-                                {selectedPlace.name}
-                              </p>
-                              {selectedPlace.handle ? (
-                                <p className="mt-1 truncate text-[9px] font-black uppercase tracking-[0.18em] text-cyan-100/55">
-                                  @{selectedPlace.handle}
-                                </p>
-                              ) : null}
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('selection');
-                                  setSelectedPlacePanelExpanded(true);
-                                }}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#f5c518]/24 bg-[#f5c518]/[0.09] text-[#f8dd72] shadow-[0_10px_20px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.1)]"
-                                aria-label="Expand venue details"
-                                title="Expand venue details"
-                              >
-                                <ChevronUp className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={closeSelectedPlace}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.055] text-white/70 shadow-[0_10px_20px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]"
-                                aria-label="Close place panel"
-                                title="Close place panel"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </div>
-                          {selectedPlaceStateCard}
-                          <div className="mt-2 flex min-w-0 items-center gap-2 rounded-[16px] border border-white/10 bg-white/[0.045] px-2.5 py-1.5 text-[12px] leading-snug text-white/58">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-200/80" />
-                            <span className="truncate">
-                              {selectedPlace.address || formatCoordinateLabel(selectedPlace.latitude, selectedPlace.longitude)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="mt-2">{selectedPlaceLeadActionRail}</div>
-                      {selectedSaveSpotRail}
-                    </div>
-                  </div>
+                {showCompactSelectedPlacePanel && atlasSelectedSprite ? (
+                  <AtlasPlaceSummary
+                    title={selectedPlace.name}
+                    kind={atlasSelectedSprite}
+                    description={selectedPlace.description}
+                    address={selectedPlace.address}
+                    detailsHref={selectedVenueHref}
+                    onClose={closeSelectedPlace}
+                    onZoom={zoomAtlasSelection}
+                    onDetails={() => { triggerHaptic('selection'); setSelectedPlacePanelExpanded(true); }}
+                    dragHandle={isMobileViewport ? (
+                      <button type="button" className="atlas-summary-drag map-sheet-drag-handle" aria-label="Drag up for venue details"
+                        onPointerDown={event => beginMapSheetDrag('selected-place', event)}
+                        onPointerMove={event => updateMapSheetDrag('selected-place', event)}
+                        onPointerUp={event => finishMapSheetDrag('selected-place', event)}
+                        onPointerCancel={event => cancelMapSheetDrag('selected-place', event)}
+                        onClick={() => { if (!consumeMapSheetDragClick()) setSelectedPlacePanelExpanded(true); }}
+                      ><span aria-hidden="true" /></button>
+                    ) : undefined}
+                  />
                 ) : (
                 <div className={`${mapPanelShellClass} place-panel-popup ${hasSaveSpotPanel ? 'place-panel-popup--save-spot' : ''}`}>
                   <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/24 to-transparent" />
@@ -12207,7 +12280,7 @@ export default function RealWorldMap({ approximateArea = null }: { approximateAr
                       ) : null}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {isImmersiveMobile ? (
+                      {!hasSaveSpotPanel ? (
                         <button
                           type="button"
                           onClick={() => {

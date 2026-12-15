@@ -37,7 +37,7 @@ export default function MapLegend({ className = '' }: { className?: string }) {
         side: above >= below ? 'above' : 'below',
         height: Math.max(48, Math.floor(Math.max(above, below))),
       };
-      setPlacement(prev => prev && prev.height === next.height && prev.side === next.side ? prev : next);
+      setPlacement(prev => !prev || (prev.height === next.height && prev.side === next.side) ? prev : next);
     };
     measure();
     panel.focus({ preventScroll: true });

@@ -6,7 +6,8 @@ import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { StyleSpecification } from 'maplibre-gl';
 import { getAdventurePlaceSprite } from '../../lib/map-adventure-policy';
 import { MEETUP_TYPES, MEETUP_TYPE_GLYPH, createMeetupMarkerHtml } from '../../lib/meetups';
-import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID } from './night-atlas-style';
+import { getNightAtlasCoast, NIGHT_ATLAS_COAST_HALO_ID, NIGHT_ATLAS_COAST_ID } from './night-atlas-style';
+import { NIGHT_ATLAS_RETICLE } from './atlas-selection';
 import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
 
 const style: StyleSpecification = {
@@ -21,18 +22,21 @@ const style: StyleSpecification = {
   ],
 };
 
-test('one safe coast accent reuses native ocean geometry without changing the map style input', () => {
+test('two quiet coast accents reuse native ocean geometry without changing the input', () => {
   const before = JSON.stringify(style);
   const coast = getNightAtlasCoast(style, 'classic');
   assert.ok(coast);
   assert.equal(coast.layer.id, NIGHT_ATLAS_COAST_ID);
+  assert.equal(coast.halo.id, NIGHT_ATLAS_COAST_HALO_ID);
+  assert.equal(coast.halo.source, coast.layer.source);
+  assert.deepEqual(coast.halo.filter, coast.layer.filter);
   assert.equal(coast.beforeId, 'waterways');
   assert.equal(coast.layer.source, 'openmaptiles');
   assert.equal(coast.layer['source-layer'], 'water');
   assert.equal(coast.layer.maxzoom, 17);
   assert.equal(coast.layer.layout?.visibility, 'visible');
   assert.deepEqual(coast.layer.filter, ['all', ['==', ['get', 'class'], 'ocean'], ['!=', ['get', 'brunnel'], 'tunnel']]);
-  assert.deepEqual(validateStyleMin({ ...style, layers: [...style.layers.slice(0, 2), coast.layer, style.layers[2]] }), []);
+  assert.deepEqual(validateStyleMin({ ...style, layers: [...style.layers.slice(0, 2), coast.halo, coast.layer, style.layers[2]] }), []);
   assert.equal(JSON.stringify(style), before);
 });
 
@@ -40,6 +44,7 @@ test('Noir stays quiet and a fallback style with no vector water gets no accent'
   const coast = getNightAtlasCoast(style, 'noir');
   assert.ok(coast);
   assert.equal(coast.layer.layout?.visibility, 'none');
+  assert.equal(coast.halo.layout?.visibility, 'none');
   assert.equal(getNightAtlasCoast({ ...style, layers: style.layers.slice(0, 1) }, 'classic'), null);
   assert.equal(getNightAtlasCoast({ ...style, sources: {} }, 'classic'), null);
 });
@@ -74,13 +79,45 @@ test('key signal examples use actual map labels and never present an active payo
   }
 });
 
-test('the one-shot lock-on is decorative, quiet during map motion and opted out under reduced motion', () => {
+test('the selected marker uses a decorative thin ring, quiet under map motion and reduced motion', () => {
   const css = fs.readFileSync('components/maps/night-atlas.css', 'utf8');
-  assert.match(css, /prefers-reduced-motion:\s*no-preference[^]*animation:\s*atlas-lock 680ms/);
-  assert.doesNotMatch(css, /animation:\s*atlas-lock[^;\n]*infinite/);
-  assert.match(css, /data-map-moving="true"[^]*\.atlas-select-anchor::after[^]*visibility:\s*hidden/);
+  assert.match(NIGHT_ATLAS_RETICLE, /aria-hidden="true"/);
+  assert.equal((NIGHT_ATLAS_RETICLE.match(/<circle /g) ?? []).length, 5);
+  assert.match(css, /\.atlas-reticle-segments circle\s*\{[^}]*stroke-dasharray:\s*47 73/);
+  assert.match(css, /prefers-reduced-motion:\s*no-preference[^]*animation:\s*atlas-reticle-rotation 16s/);
+  assert.match(css, /data-map-moving="true"[^]*\.atlas-reticle-segments\s*\{\s*animation-play-state:\s*paused/);
   const code = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
-  assert.match(code, /active \? '<span class="atlas-select-anchor" aria-hidden="true"><\/span>' : ''/);
+  assert.match(code, /active \? NIGHT_ATLAS_RETICLE : ''/);
   assert.match(code, /MapLibreMap|maplibregl\.Map/);
   assert.match(code, /touchZoomRotate:\s*true/);
+});
+
+test('map/list and compact discovery controls share the live selection and canonical venue actions', () => {
+  const code = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const discovery = fs.readFileSync('components/maps/AtlasDiscoveryUI.tsx', 'utf8');
+  const scope = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.match(code, /const handleAtlasList = \(open: boolean\)[^]*?setAtlasListOpen\(open\);[^]*?closeSearchPopover\(\);/);
+  assert.doesNotMatch(code.split('const handleAtlasList = ')[1]?.split('const atlasRows:')[0] ?? '', /setSelectedPlace/);
+  assert.match(code, /detailsHref=\{selectedVenueHref\}/);
+  assert.match(code, /<MapListEntry[^]*?queryString=\{boardQueryString \?\? 'source=map'\}/);
+  assert.match(code, /setMapToolsOpen\(false\);\s*mapToolsToggleRef.current\?\.focus/);
+  assert.match(code, /atlasSearchInputRef.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(discovery, /href=\{detailsHref\} prefetch=\{false\}>Details/);
+  assert.match(discovery, /basedare-wordmark-liquid-v2\.webp/);
+  assert.match(scope, /map-command-header\{[^]*?display:none;position:absolute/);
+  assert.match(scope, /data-zoom-band="far"[^]*?scale:1\.48/);
+});
+test('Free Ideas is a single user-opened sheet, with no talking dock or navigation takeover', () => {
+  const code = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  const guide = fs.readFileSync('components/maps/AdventureMapOverlay.tsx', 'utf8');
+  const ideas = fs.readFileSync('components/maps/MapFreeAdventures.tsx', 'utf8');
+  const css = fs.readFileSync('app/map/map-horizon.css', 'utf8');
+  assert.equal((code.match(/<MapFreeAdventures\b/g) ?? []).length, 1);
+  assert.doesNotMatch(guide, /adventure-guide-dock|usePeeBearDialogue|<MapFreeAdventures/);
+  for (const label of ['Surf', 'Tonight', 'Ask PeeBear']) assert.ok(guide.includes('>' + label));
+  assert.match(ideas, /<DialogTrigger asChild>[^]*?className="atlas-idea-button"[^]*?peebear-head\.webp[^]*?Free Ideas/);
+  assert.match(ideas, /<DialogPortal>[^]*?atlas-free-ideas-backdrop[^]*?atlas-free-ideas-sheet/);
+  assert.match(ideas, /CHAOS_QUESTS\.filter[^]*?All free adventures[^]*?Adjust time & mood/);
+  assert.match(ideas, /No account, upload or public post needed/);
+  assert.match(css, /prefers-reduced-motion:no-preference[^]*?\.atlas-idea-button:active \.atlas-idea-bear/);
 });
