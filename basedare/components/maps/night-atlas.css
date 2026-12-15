@@ -1,0 +1,224 @@
+/* Shared artwork keeps the key and real MapLibre markers in sync. */
+.basedare-maplibre-map .adventure-sprite--flag { background-image: url('/assets/map/graffiti-v1/flag.webp'); }
+.basedare-maplibre-map .adventure-sprite--beer { background-image: url('/assets/map/graffiti-v1/beer.webp'); }
+.basedare-maplibre-map .adventure-sprite--wine { background-image: url('/assets/map/graffiti-v1/wine.webp'); }
+.basedare-maplibre-map .adventure-sprite--surf { background-image: url('/assets/map/graffiti-v1/surf.webp'); }
+.basedare-maplibre-map .adventure-sprite--palm { background-image: url('/assets/map/graffiti-v1/palm.webp'); }
+.basedare-maplibre-map .adventure-sprite--cafe { background-image: url('/assets/map/graffiti-v1/cafe.webp'); }
+.basedare-maplibre-map .adventure-sprite--fitness { background-image: url('/assets/map/graffiti-v1/fitness.webp'); }
+.basedare-maplibre-map .adventure-sprite--rental { background-image: url('/assets/map/graffiti-v1/rental.webp'); }
+.basedare-maplibre-map .adventure-sprite--wellness { background-image: url('/assets/map/graffiti-v1/wellness.webp'); }
+.basedare-maplibre-map .adventure-sprite--gathering { background-image: url('/assets/map/graffiti-v1/gathering.webp'); }
+.basedare-maplibre-map .adventure-sprite--rumor { background-image: url('/assets/map/graffiti-v1/rumor.webp'); }
+
+.atlas-key {
+  --atlas-ink: #fcf9ff;
+  --atlas-dim: #cbc3df;
+  --atlas-gold: #ffe192;
+  --atlas-border: #c3a8f64b;
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: 114px;
+  z-index: 30;
+  color: var(--atlas-ink);
+  font: 600 .84rem / 1.4 var(--font-alpha, Figtree), system-ui, sans-serif;
+}
+
+.atlas-key-toggle, .atlas-key-panel {
+  border: 1px solid var(--atlas-border);
+  background: linear-gradient(145deg, #27213c, #0b0d1c 55%, #080a15);
+  box-shadow: inset 0 1px #e7d7ff20, 0 14px 38px #02031266;
+}
+
+.atlas-key-toggle {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  cursor: pointer;
+  border-radius: 15px;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.atlas-key-toggle svg { color: #c6adf6; }
+.atlas-key-toggle:hover, .atlas-key-toggle[aria-expanded="true"] { border-color: var(--atlas-gold); color: var(--atlas-gold); }
+.atlas-key :is(button, summary, [role="region"]):focus-visible { outline: 2px solid #a3f3f7; outline-offset: 2px; }
+
+.atlas-key-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(352px, calc(100vw - 26px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 10px;
+  border-radius: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: #73608d #141225;
+}
+.atlas-key-panel[data-side="below"] { bottom: auto; top: calc(100% + 8px); }
+
+.atlas-key-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 10px 12px;
+  margin-inline: -12px;
+  background: #1c192e;
+  border-bottom: 1px solid #e4cff527;
+}
+.atlas-key-header h2 { margin: 0; font-size: 1.18rem; font-weight: 800; letter-spacing: -.04em; }
+.atlas-key-header p { margin: 3px 0 0; color: var(--atlas-dim); font-size: .78rem; }
+.atlas-key-close {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #d3caef36;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.atlas-key-close:hover { background: #ffffff16; }
+.atlas-key :is(.atlas-key-places,.atlas-key-badges,.atlas-key-notes,.atlas-key-meetups) {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  gap: 5px;
+  margin: 9px 0 0;
+}
+.atlas-key .atlas-key-places, .atlas-key .atlas-key-meetups { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.atlas-key li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.atlas-key-places li, .atlas-key-meetups li {
+  padding: 2px 5px;
+  border: 1px solid #e4cbff1c;
+  border-radius: 10px;
+  color: var(--atlas-ink);
+  min-height: 36px;
+  background-color: #ffffff07;
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+.atlas-key-art {
+  display: block;
+  flex: none;
+  width: 31px;
+  height: 31px;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  object-fit: contain;
+}
+.atlas-key-meetups li span { margin-left: 3px; font-size: 1.1rem; }
+.atlas-key-meetup-note { margin: 14px 0 6px; color: var(--atlas-dim); font-size: .77rem; }
+.atlas-key-notes { color: var(--atlas-dim); font-size: .77rem; }
+.atlas-key-notes li { min-height: 25px; }
+.atlas-key-cluster, .atlas-key-selected {
+  display: grid;
+  width: 30px;
+  height: 23px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #ba99f694;
+  border-radius: 100%;
+  color: var(--atlas-ink);
+  font-weight: 800;
+}
+.atlas-key-cluster {
+  width: 23px; margin-inline: 3px 4px;
+  background: radial-gradient(circle at 30% 18%, #6c5799, #19142c);
+  box-shadow: 0 0 0 2px #9875d947;
+}
+.atlas-key-selected { height: 12px; border-color: var(--atlas-gold); box-shadow: 0 0 7px #ffda586a; }
+.atlas-key details { margin-top: 10px; border-top: 1px solid #ffffff20; }
+.atlas-key summary { display: list-item; padding-block: 13px; cursor: pointer; color: #e3d7fc; min-height: 44px; }
+.atlas-key-badges strong, .atlas-key-badges small { display: block; }
+.atlas-key-badges small { font-size: .76rem; color: var(--atlas-dim); }
+.atlas-key-badge {
+  --badge-rgb: 103, 232, 249;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 65px;
+  padding: 2px 4px;
+  border: 1px solid rgba(var(--badge-rgb), .56);
+  border-radius: 20px;
+  background: rgba(var(--badge-rgb), .11);
+  font: 800 9px / 1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  flex: none;
+}
+.atlas-key-badge i {
+  background: rgba(var(--badge-rgb), .18);
+  color: rgb(var(--badge-rgb));
+  font-style: normal;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+.atlas-key-badge--dare { --badge-rgb: 245, 197, 24; }
+.atlas-key-badge--event { --badge-rgb: 184, 127, 255; }
+.atlas-key-badge--update { border-color: transparent; background: transparent; }
+.atlas-key-badge--update i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #ffc76189; }
+
+@media (min-width: 768px) {
+  .atlas-key { right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 355px) {
+  .atlas-key-places li, .atlas-key-meetups li { gap: 4px; padding-inline: 4px; }
+  .atlas-key-art { width: 27px; height: 27px; }
+}
+
+/* Presentation only. Outer MapLibre positioning and touch areas never move.
+   At most one marker carries this; no tile invalidation, RAF, or haptics. */
+.basedare-maplibre-map[data-map-preset="classic"] .atlas-select-anchor {
+  position: absolute;
+  left: 50%;
+  bottom: 11px;
+  z-index: 1;
+  width: 60px;
+  height: 17px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1px solid #ffe392d9;
+  background: radial-gradient(ellipse, #ffdb6248, #ffcf671a 47%, transparent 70%);
+  box-shadow: 0 0 0 4px #ffdc6b29, 0 0 15px #ffc35054, inset 0 0 6px #ffc95769;
+  pointer-events: none;
+}
+.basedare-maplibre-map[data-map-preset="classic"] .atlas-select-anchor::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  bottom: 7px;
+  width: 40px;
+  height: 36px;
+  clip-path: polygon(7% 0, 93% 0, 70% 100%, 30% 100%);
+  background: linear-gradient(transparent, #ffdb6949);
+  pointer-events: none;
+}
+.basedare-maplibre-map[data-map-preset="classic"] .atlas-select-anchor::after {
+  content: '';
+  position: absolute;
+  inset: -7px -12px;
+  border-radius: inherit;
+  border: 1px dashed #ffe4a273;
+  pointer-events: none;
+}
+.basedare-maplibre-map[data-map-preset="noir"] .atlas-select-anchor { display: none; }
+.basedare-maplibre-map[data-map-moving="true"] .atlas-select-anchor { box-shadow: none; }
+.basedare-maplibre-map[data-map-moving="true"] .atlas-select-anchor::before,
+.basedare-maplibre-map[data-map-moving="true"] .atlas-select-anchor::after { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .basedare-maplibre-map[data-map-preset="classic"] .atlas-select-anchor::after {
+    animation: atlas-lock 680ms cubic-bezier(.17,.78,.24,1) both;
+  }
+}
+@keyframes atlas-lock {
+  from { opacity: 0; transform: scale(.62) rotate(-7deg); }
+  to { opacity: 1; transform: none; }
+}

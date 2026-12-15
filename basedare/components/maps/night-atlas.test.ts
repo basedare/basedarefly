@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import type { StyleSpecification } from 'maplibre-gl';
+import { getAdventurePlaceSprite } from '../../lib/map-adventure-policy';
+import { MEETUP_TYPES, MEETUP_TYPE_GLYPH, createMeetupMarkerHtml } from '../../lib/meetups';
+import { getNightAtlasCoast, NIGHT_ATLAS_COAST_ID } from './night-atlas-style';
+import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
+
+const style: StyleSpecification = {
+  version: 8,
+  sources: {
+    openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf'] },
+  },
+  layers: [
+    { type: 'background', id: 'background' },
+    { type: 'fill', id: 'ponds', source: 'openmaptiles', 'source-layer': 'water', maxzoom: 17 },
+    { type: 'line', id: 'waterways', source: 'openmaptiles', 'source-layer': 'waterway' },
+  ],
+};
+
+test('one safe coast accent reuses native ocean geometry without changing the map style input', () => {
+  const before = JSON.stringify(style);
+  const coast = getNightAtlasCoast(style, 'classic');
+  assert.ok(coast);
+  assert.equal(coast.layer.id, NIGHT_ATLAS_COAST_ID);
+  assert.equal(coast.beforeId, 'waterways');
+  assert.equal(coast.layer.source, 'openmaptiles');
+  assert.equal(coast.layer['source-layer'], 'water');
+  assert.equal(coast.layer.maxzoom, 17);
+  assert.equal(coast.layer.layout?.visibility, 'visible');
+  assert.deepEqual(coast.layer.filter, ['all', ['==', ['get', 'class'], 'ocean'], ['!=', ['get', 'brunnel'], 'tunnel']]);
+  assert.deepEqual(validateStyleMin({ ...style, layers: [...style.layers.slice(0, 2), coast.layer, style.layers[2]] }), []);
+  assert.equal(JSON.stringify(style), before);
+});
+
+test('Noir stays quiet and a fallback style with no vector water gets no accent', () => {
+  const coast = getNightAtlasCoast(style, 'noir');
+  assert.ok(coast);
+  assert.equal(coast.layer.layout?.visibility, 'none');
+  assert.equal(getNightAtlasCoast({ ...style, layers: style.layers.slice(0, 1) }, 'classic'), null);
+  assert.equal(getNightAtlasCoast({ ...style, sources: {} }, 'classic'), null);
+});
+
+test('the key uses the same complete artwork registry as the real map pins', () => {
+  const project = process.cwd();
+  const css = fs.readFileSync(path.join(project, 'components/maps/night-atlas.css'), 'utf8');
+  const kinds = Object.keys(MAP_PLACE_LABELS);
+  for (const kind of kinds) {
+    const asset = '/assets/map/graffiti-v1/' + kind + '.webp';
+    assert.ok(css.includes('.adventure-sprite--' + kind + " { background-image: url('" + asset + "')"));
+    assert.ok(fs.statSync(path.join(project, 'public', asset.slice(1))).size > 0);
+  }
+  assert.ok(fs.statSync(path.join(project, 'public', BOAT_CREW_SPRITE.slice(1))).size > 0);
+  for (const categories of [[], ['surf'], ['cafe'], ['wellness', 'pilates'], ['bar']]) {
+    assert.ok(kinds.includes(getAdventurePlaceSprite({ categories, challengeLiveCount: 0 })));
+  }
+  assert.notEqual(MAP_PLACE_LABELS.surf, MAP_PLACE_LABELS.rumor);
+});
+
+test('key signal examples use actual map labels and never present an active payout or reward for selection', () => {
+  assert.deepEqual(MAP_BADGE_EXAMPLES.map(b => [b.kind, b.label, MAP_RELIC_GLYPH[b.kind]]), [
+    ['spark', 'FREE', '✦'], ['crew', 'MEET', '••'], ['event', 'TONIGHT', '▦'],
+    ['update', null, ''], ['dare', 'PAID', 'ϟ'],
+  ]);
+  assert.match(MAP_BADGE_EXAMPLES.find(b => b.kind === 'dare')?.detail ?? '', /only when the dare is funded and open/);
+  const legend = fs.readFileSync('components/maps/MapLegend.tsx', 'utf8');
+  assert.match(legend, /Selected place, not a reward\./);
+  for (const type of MEETUP_TYPES) {
+    assert.ok(createMeetupMarkerHtml({ type, happeningNow: true }).includes('data-now="true"'));
+    assert.ok(createMeetupMarkerHtml({ type, happeningNow: false }).includes(MEETUP_TYPE_GLYPH[type]));
+  }
+});
+
+test('the one-shot lock-on is decorative, quiet during map motion and opted out under reduced motion', () => {
+  const css = fs.readFileSync('components/maps/night-atlas.css', 'utf8');
+  assert.match(css, /prefers-reduced-motion:\s*no-preference[^]*animation:\s*atlas-lock 680ms/);
+  assert.doesNotMatch(css, /animation:\s*atlas-lock[^;\n]*infinite/);
+  assert.match(css, /data-map-moving="true"[^]*\.atlas-select-anchor::after[^]*visibility:\s*hidden/);
+  const code = fs.readFileSync('components/maps/RealWorldMap.tsx', 'utf8');
+  assert.match(code, /active \? '<span class="atlas-select-anchor" aria-hidden="true"><\/span>' : ''/);
+  assert.match(code, /MapLibreMap|maplibregl\.Map/);
+  assert.match(code, /touchZoomRotate:\s*true/);
+});
