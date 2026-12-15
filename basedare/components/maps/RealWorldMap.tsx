@@ -4499,7 +4499,9 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      if (searchShellRef.current?.contains(target)) return;
+      // Suggestions are in-flow: removing them on pointerdown inside the
+      // drawer would move the neighboring control before its click lands.
+      if (atlasToolsPanelRef.current?.contains(target) || searchShellRef.current?.contains(target)) return;
       closeSearchPopover();
     };
 
@@ -11118,14 +11120,8 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
           onPointerDownCapture={(event) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
-            // Keep inline suggestions in place while the pointer is inside
-            // the drawer; removing them moves neighboring controls mid-click.
-            if (mapToolsOpen) {
-              if (!atlasToolsPanelRef.current?.contains(target) && !mapToolsToggleRef.current?.contains(target)) {
-                setMapToolsOpen(false);
-                closeSearchPopover();
-              }
-            } else if (searchPopoverOpen && !searchShellRef.current?.contains(target)) {
+            if (mapToolsOpen && !atlasToolsPanelRef.current?.contains(target) && !mapToolsToggleRef.current?.contains(target)) {
+              setMapToolsOpen(false);
               closeSearchPopover();
             }
           }}

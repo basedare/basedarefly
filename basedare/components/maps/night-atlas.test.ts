@@ -88,7 +88,7 @@ test('search and filters has an intrinsic header, one body scroller and keyboard
   assert.match(map, /id="map-search-tools-title"[\s\S]*?className="map-tools-body"[\s\S]*?aria-label="Search places"/);
   assert.match(map, /event\.key === 'Escape'[^\n]*mapToolsToggleRef\.current\?\.focus/);
   assert.match(css, /map-command-header\[data-tools-open="true"\]\{\s*display:grid;grid-template: auto minmax\(0,1fr\)/);
-  assert.match(map, /if \(mapToolsOpen\) \{\s*if \(!atlasToolsPanelRef\.current\?\.contains\(target\) && !mapToolsToggleRef\.current\?\.contains\(target\)\)/);
+  assert.match(map, /if \(atlasToolsPanelRef\.current\?\.contains\(target\) \|\| searchShellRef\.current\?\.contains\(target\)\) return;/);
   assert.match(css, /map-tools-body\{[\s\S]*?overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain/);
   assert.match(css, /map-area-picker-panel\{position:static;width:auto;max-height:none;overflow:visible\}/);
 });
