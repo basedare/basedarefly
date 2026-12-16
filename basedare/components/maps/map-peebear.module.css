@@ -1,0 +1,104 @@
+.corner {
+  position: absolute;
+  z-index: 15;
+  bottom: var(--foot, 92px);
+  right: max(var(--inset, 0px), env(safe-area-inset-right));
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+.corner[hidden], .bubble[hidden] { display: none; }
+.corner[data-phase="peek"] { width: 48px; height: 48px; }
+.corner :is(.bear, .close) {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: #fff6db;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.corner :is(.bear, .close):focus-visible { outline: 2px solid #97faf0; outline-offset: -2px; }
+.bear { inset: 0; width: 100%; height: 100%; }
+.stage, .model {
+  display: block;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 76px;
+  height: 76px;
+  pointer-events: none;
+}
+.stage {
+  filter: drop-shadow(0 2px 3px #02020f88);
+  transform-origin: 50% 42%;
+}
+.corner[data-static] .stage { background: center / contain no-repeat url('/assets/map/peebear-corner.webp'); }
+.model { opacity: 0; width: 200%; max-width: none; }
+.corner[data-phase="peek"] .stage {
+  transform: translate(-6px, -7px) rotate(-14deg);
+  clip-path: inset(0 13% 36% 9% round 48%);
+}
+.bubble {
+  position: absolute;
+  right: calc(100% + 3px);
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  width: min(224px, var(--space, 180px));
+  padding: 10px 12px 10px 45px;
+  border-radius: 19px 19px 5px 19px;
+  border: 1px solid #eccfb669;
+  box-shadow: inset 0 1px #ffffff23, 0 7px 20px #07051955;
+  background: linear-gradient(150deg, #292339f8, #100f1efa);
+  color: #fff6e2;
+  font: 700 13px/1.33 var(--font-figtree, system-ui), sans-serif;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.close { left: 0; top: 50%; width: 44px; height: 44px; translate: 0 -50%; font: 500 22px/1 system-ui; }
+.corner .bubble[data-quiet] {
+  right: calc(100% - 5px);
+  width: 44px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.bubble[data-quiet] .close {
+  border-radius: 50%;
+  background: radial-gradient(circle, #15142cec 40%, #c6b6ea77 41%, transparent 45%);
+}
+.close:hover { color: #97faf0; }
+.corner[data-phase="dismissing"] .bubble { padding-inline: 16px; width: max-content; }
+.corner[data-moving] { opacity: .5; }
+.corner[data-moving] .bubble { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .corner { transition: opacity 120ms ease; }
+  .corner[data-phase="active"] .bear:active .stage { translate: 0 1px; }
+  .corner[data-phase="summoning"] .stage { animation: arrive 420ms cubic-bezier(.2,.82,.3,1) both; }
+  .corner[data-phase="summoning"] .bubble { animation: greet 300ms 80ms ease-out both; }
+  .corner[data-phase="peek"] .stage { animation: peek 380ms ease-out both; }
+  .corner[data-phase="dismissing"][data-static] .stage { animation: leave 1s ease-in both; }
+}
+@keyframes arrive {
+  from { transform: translate(22px,10px) scale(.76) rotate(-12deg); }
+  68% { transform: translateY(-3px) scale(1.02); }
+  to { transform: none; }
+}
+@keyframes peek { from { opacity: 0; translate: 15px 0; } }
+@keyframes greet { from { opacity: 0; translate: 6px 2px; } }
+@keyframes leave { to { opacity: 0; translate: 46px 0; } }
+/* Site-wide mobile/background guards otherwise suppress every non-MapLibre canvas.
+   Exempt only this miniature; background particles stay off. */
+.corner[data-phase] .bear .stage canvas.model {
+  display: block !important;
+  visibility: visible !important;
+  image-rendering: auto;
+}

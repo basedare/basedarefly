@@ -1,0 +1,192 @@
+'use client';
+
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { BearGesture, BearPhase, BearScene } from './peebear-scene';
+import styles from './map-peebear.module.css';
+
+export type MapCompanion = {
+  obscured: boolean;
+  spotOpen: boolean;
+  fallback: boolean;
+};
+
+type Props = MapCompanion & { ideasOpen: boolean; freePick: number };
+
+/** Keep every reaction local. Never receive a venue, coordinate, identity or payment. */
+export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, freePick }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const speech = useId();
+  const [phase, setPhase] = useState<BearPhase>('peek');
+  const [fits, setFits] = useState(false);
+  const [quiet, setQuiet] = useState(false);
+  const [reduced, setReduced] = useState(true);
+  const [inView, setInView] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [scene, setScene] = useState<BearScene | null>(null);
+  const pending = useRef<{ name: BearGesture; until: number } | null>(null);
+  const blocked = obscured || spotOpen || ideasOpen || keyOpen;
+  const hidden = blocked || !fits;
+  const paused = hidden || moving || !inView;
+  const peek = phase === 'peek';
+  const leaving = phase === 'dismissing';
+  const open = !peek && !leaving;
+
+  useLayoutEffect(() => {
+    const map = host.current?.closest<HTMLElement>('.basedare-maplibre-map');
+    if (!map) return;
+    const key = map.querySelector('.atlas-key-toggle');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = true;
+    const sync = () => {
+      setKeyOpen(key?.getAttribute('aria-expanded') === 'true');
+      setMoving(map.dataset.mapMoving === 'true');
+      setReduced(motion.matches);
+      setInView(visible && !document.hidden);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(map, { attributes: true, attributeFilter: ['data-map-moving'] });
+    if (key) observer.observe(key, { attributes: true, attributeFilter: ['aria-expanded'] });
+    const view = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    view?.observe(map);
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      observer.disconnect();
+      view?.disconnect();
+      motion.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  // The rail is a percentage of the actual map, not the window. A compact map
+  // can run out of vertical space; step inwards rather than cover its controls.
+  useLayoutEffect(() => {
+    const node = host.current;
+    const map = node?.closest<HTMLElement>('.basedare-maplibre-map');
+    const ideas = map?.querySelector('.atlas-idea-button');
+    const rail = map?.querySelector('.map-navigation-controls');
+    if (!node || !map || !ideas || !rail || blocked) return;
+    const place = () => {
+      const rect = map.getBoundingClientRect();
+      const nav = rail.getBoundingClientRect();
+      const compass = map.querySelector('[aria-label="Map Compass"]');
+      if (compass) resize?.observe(compass);
+      const card = compass?.getBoundingClientRect();
+      const width = peek ? 48 : 76;
+      let bottom = rect.bottom - ideas.getBoundingClientRect().top + (peek ? 18 : 7);
+      let right = peek ? 2 : 5;
+      if (card && (!peek || rect.right - card.right < width + 3)) bottom = Math.max(bottom, rect.bottom - card.top + 8);
+      if (nav.width && rect.bottom - bottom - width < nav.bottom + 6) {
+        right = Math.max(right, rect.right - nav.left + 6);
+        if (card) bottom = Math.max(bottom, rect.bottom - card.top + 8);
+      }
+      node.style.setProperty('--inset', right + 'px');
+      node.style.setProperty('--foot', bottom + 'px');
+      node.style.setProperty('--space', Math.floor(rect.width - right - 93) + 'px');
+      setFits(rect.height - bottom >= 214 && rect.width - right >= 238);
+    };
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    for (const target of [map, rail, ideas]) resize?.observe(target);
+    window.addEventListener('resize', place);
+    const layers = new MutationObserver(place);
+    layers.observe(map, { childList: true });
+    place();
+    return () => { resize?.disconnect(); layers.disconnect(); window.removeEventListener('resize', place); };
+  }, [blocked, peek]);
+
+  useEffect(() => {
+    if (requested || fallback || paused) return;
+    const timer = window.setTimeout(() => setRequested(true), peek ? 750 : 0);
+    return () => window.clearTimeout(timer);
+  }, [requested, fallback, paused, peek]);
+
+  useEffect(() => {
+    const surface = canvas.current;
+    if (!surface || !requested || fallback || !window.WebGL2RenderingContext) return;
+    let instance: BearScene | undefined;
+    const controller = new AbortController();
+    const lost = () => {
+      surface.style.opacity = '0';
+      instance?.dispose();
+      instance = undefined;
+      setScene(null);
+    };
+    surface.addEventListener('webglcontextlost', lost);
+    void import('./peebear-scene').then(async ({ loadBear }) => {
+      controller.signal.throwIfAborted();
+      const loaded = await loadBear(surface, controller.signal);
+      if (controller.signal.aborted) return loaded.dispose();
+      instance = loaded;
+      setScene(loaded);
+    }).catch(() => { /* The poster and both controls stay usable without WebGL. */ });
+    return () => {
+      controller.abort();
+      surface.removeEventListener('webglcontextlost', lost);
+      instance?.dispose();
+      surface.style.opacity = '0';
+      setScene(null);
+    };
+  }, [requested, fallback]);
+
+  useEffect(() => {
+    if (spotOpen) pending.current = { name: 'WaveRight', until: performance.now() + 12000 };
+  }, [spotOpen]);
+  useEffect(() => {
+    if (freePick > 0) pending.current = { name: 'Hop', until: performance.now() + 12000 };
+  }, [freePick]);
+  useEffect(() => {
+    scene?.update(phase, paused, reduced);
+    if (paused || !scene) return;
+    const cue = pending.current;
+    pending.current = null;
+    if (cue && !reduced && phase === 'active' && cue.until > performance.now()) scene.react(cue.name);
+  }, [scene, phase, paused, reduced]);
+
+  useEffect(() => {
+    if (phase !== 'summoning' && phase !== 'dismissing') return;
+    const timer = window.setTimeout(() => setPhase(leaving ? 'peek' : 'active'), reduced ? 0 : leaving ? 1080 : 420);
+    return () => window.clearTimeout(timer);
+  }, [phase, leaving, reduced]);
+
+  useEffect(() => {
+    if (phase !== 'active' || quiet) return;
+    const timer = window.setTimeout(() => setQuiet(true), 6200);
+    return () => window.clearTimeout(timer);
+  }, [phase, quiet]);
+
+  const dismiss = () => {
+    setPhase(reduced ? 'peek' : 'dismissing');
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div ref={host} className={styles.corner} data-phase={phase} data-moving={moving || undefined}
+      data-static={!scene || undefined} hidden={hidden}
+      onKeyDown={event => {
+        if (open && event.key === 'Escape') { event.stopPropagation(); dismiss(); }
+      }}>
+      <button type="button" className={styles.bear} ref={trigger}
+        aria-label={open ? 'Play with PeeBear' : 'Summon PeeBear'} aria-expanded={open}
+        aria-controls={speech} aria-describedby={open && !quiet ? speech : undefined}
+        onClick={() => {
+          if (open) scene?.react();
+          else { setQuiet(false); setPhase(reduced ? 'active' : 'summoning'); }
+        }}>
+        <span className={styles.stage} aria-hidden="true">
+          <canvas className={styles.model} ref={canvas} />
+        </span>
+      </button>
+      <div className={styles.bubble} hidden={peek} data-quiet={quiet && open ? true : undefined}>
+        <span role="status" id={speech}>{peek || (quiet && open) ? '' : leaving ? 'Bah-bye!' : 'Hey! Want to make the next two hours an adventure?'}</span>
+        {open && <button type="button" className={styles.close} aria-label="Dismiss PeeBear" onClick={dismiss}>×</button>}
+      </div>
+    </div>
+  );
+}

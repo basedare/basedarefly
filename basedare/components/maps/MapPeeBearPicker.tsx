@@ -11,7 +11,9 @@ const TIMEOUT_MS = 5000;
 type Result = NonNullable<ReturnType<typeof readMapPeeBearPick>>;
 type PickState = { areaKey: string; phase: 'loading' | 'ready' | 'unavailable'; result: Result | null };
 
-function PickFields({ area }: { area: ActivityArea }) {
+type PickerProps = { area: ActivityArea; onPick?: () => void };
+
+function PickFields({ area, onPick }: PickerProps) {
   const coarseArea = coarsePeeBearRequestArea(area);
   const areaKey = JSON.stringify(coarseArea);
   const [choices, setChoices] = useState<MapPickChoices>(INITIAL);
@@ -63,6 +65,7 @@ function PickFields({ area }: { area: ActivityArea }) {
       });
       const answer = request.ok ? readMapPeeBearPick(await request.json(), coarseArea, choices) : null;
       if (requestRef.current !== controller) return;
+      if (answer?.pick) onPick?.();
       setResponseState({ areaKey, phase: answer ? 'ready' : 'unavailable', result: answer ?? previous });
     } catch {
       if (requestRef.current === controller) {
@@ -142,7 +145,7 @@ function PickFields({ area }: { area: ActivityArea }) {
   );
 }
 
-export default function MapPeeBearPicker({ area }: { area: ActivityArea }) {
+export default function MapPeeBearPicker({ area, onPick }: PickerProps) {
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
   return (
@@ -153,7 +156,7 @@ export default function MapPeeBearPicker({ area }: { area: ActivityArea }) {
         <span className="flex items-center gap-2"><Sparkles size={16} aria-hidden="true" /> Let PeeBear pick</span>
         <ChevronDown size={16} aria-hidden="true" className={expanded ? 'rotate-180' : undefined} />
       </button>
-      {expanded ? <div id={panelId}><PickFields area={area} /></div> : null}
+      {expanded ? <div id={panelId}><PickFields area={area} onPick={onPick} /></div> : null}
     </section>
   );
 }

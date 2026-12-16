@@ -11762,7 +11762,18 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                       setAtlasGuidesOpen(true);
                     }
                   }}>Guides</button>
-                <MapFreeAdventures area={atlasGuideArea} now={recommendationNow} />
+                <MapFreeAdventures area={atlasGuideArea} now={recommendationNow}
+                  companion={{
+                    fallback: atlasBrowserFallback,
+                    spotOpen: Boolean(selectedPlace?.placeId || selectedPlace?.slug),
+                    obscured: Boolean(
+                      (!mapReady && !atlasBrowserFallback) || selectedPlace || selectedMeetup || hasSaveSpotPanel
+                      || placeOverlayVisible || ceremonyState || mapToolsOpen || atlasCameraOpen || atlasGuidesOpen
+                      || adventurePanelOpen || (mapAttentionGuideOpen && mapAttentionIntent)
+                      || showStartProofDock || showNearbyDareTray
+                    ),
+                  }}
+                />
                 {compassPilotArea && compassFreeIdea && !selectedPlace && !selectedMeetup && !mapToolsOpen && !atlasCameraOpen
                   && !atlasGuidesOpen && !adventurePanelOpen && !(mapAttentionGuideOpen && mapAttentionIntent)
                   && !showNearbyDareTray && !showStartProofDock

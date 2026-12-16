@@ -222,3 +222,25 @@ test('map pick cards accept only canonical free ideas that fit the volunteered c
     { ...pick, pricePhp: 100 },
   ]) assert.equal(readMapPeeBearPick(response(invalid), area, choices), null);
 });
+
+test('map companion ships one compact self-contained rig with five motions and an offline poster', () => {
+  const dir = path.join('public', 'assets', 'map');
+  const glb = fs.readFileSync(path.join(dir, 'peebear-corner.glb'));
+  assert.equal(glb.toString('ascii', 0, 4), 'glTF');
+  assert.equal(glb.readUInt32LE(4), 2);
+  assert.equal(glb.readUInt32LE(8), glb.length);
+  assert.ok(glb.length < 1024 * 1024);
+  const rig = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))) as {
+    skins: { joints: number[] }[];
+    animations: { name: string; channels: unknown[] }[];
+    buffers: { uri?: string }[];
+    images?: { uri?: string }[];
+  };
+  assert.equal(rig.skins.length, 1);
+  assert.ok(rig.skins[0].joints.length > 1);
+  assert.ok([...rig.buffers, ...(rig.images ?? [])].every(item => !item.uri));
+  assert.ok(rig.animations.every(clip => clip.channels.length > 0));
+  assert.deepEqual(rig.animations.map(clip => clip.name).sort(), ['Hop', 'Idle', 'Shadowbox', 'WalkAway', 'WaveRight']);
+  const poster = fs.readFileSync(path.join(dir, 'peebear-corner.webp'));
+  assert.equal(poster.toString('ascii', 8, 12), 'WEBP');
+});
