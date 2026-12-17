@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from 'next/link';
 import PlanShareButton from '@/components/community/PlanShareButton';
 import { isSiargaoVenueFeaturedOnNight } from '@/lib/siargao-nightlife';
@@ -35,6 +35,7 @@ type AdventureMapOverlayProps = {
   timeZone?: string;
   enabled: boolean;
   panelOpen: boolean;
+  tonightShortcutRef?: RefObject<HTMLButtonElement | null>;
   selectedNight: SiargaoWeekday | null;
   onSelectedNightChange: (night: SiargaoWeekday | null) => void;
   loading: boolean;
@@ -116,6 +117,7 @@ export default function AdventureMapOverlay({
   timeZone,
   enabled,
   panelOpen,
+  tonightShortcutRef,
   selectedNight,
   onSelectedNightChange: setSelectedNight,
   loading,
@@ -163,18 +165,33 @@ export default function AdventureMapOverlay({
     (solarElevation(new Date(now.getTime() + 45 * 60_000), 9.803, 126.159) ?? -90) > 0
   );
   const showSurfPanel = siargaoGuideAvailable && surfPanelOpen && !panelOpen && !guideOpen;
-  const showPanel = enabled && panelOpen && !obscured;
+  // PeeBear can open the same panel without toggling Adventure mode.
+  const showPanel = panelOpen && !obscured;
   const showIntentCard = !obscured && !panelOpen && !intent && guideOpen;
   const showRecommendationCard = !obscured && !panelOpen && Boolean(intent) && guideOpen;
   const tonightPlaces = siargaoGuideAvailable ? nightPlaces.filter(p => isSiargaoVenueFeaturedOnNight(p.name,p.slug,nightGuide.weekday)).slice(0,5) : [];
 
   const guideEntryRef = useRef<HTMLDivElement>(null);
   const lastGuideRef = useRef<HTMLButtonElement | null>(null);
+  const tonightCloseRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!tonightShortcutRef) return;
+    if (!showPanel) tonightShortcutRef.current = null;
+    else if (tonightShortcutRef.current) tonightCloseRef.current?.focus({ preventScroll: true });
+  }, [showPanel, tonightShortcutRef]);
+  const closeTonight = () => {
+    const launcher = tonightShortcutRef?.current;
+    onPanelOpenChange(false);
+    if (launcher) window.requestAnimationFrame(() => {
+      if (launcher.isConnected && launcher.getClientRects().length) launcher.focus({ preventScroll: true });
+    });
+    return Boolean(launcher);
+  };
   const closeAtlasGuide = () => {
     setSurfPanelOpen(false);
-    onPanelOpenChange(false);
+    const returnsToShortcut = closeTonight();
     onGuideOpenChange(false);
-    lastGuideRef.current?.focus({ preventScroll: true });
+    if (!returnsToShortcut) lastGuideRef.current?.focus({ preventScroll: true });
   };
   return (
     <>
@@ -504,7 +521,8 @@ export default function AdventureMapOverlay({
           <div className="map-attention-card pointer-events-auto relative max-h-[44dvh] md:max-h-[min(30rem,55dvh)] w-[min(24rem,calc(100vw-4rem))] overflow-y-auto rounded-[24px] border border-white/12 bg-[radial-gradient(circle_at_8%_0%,rgba(245,197,24,0.14),transparent_34%),radial-gradient(circle_at_95%_15%,rgba(34,211,238,0.13),transparent_32%),linear-gradient(180deg,rgba(18,20,31,0.96),rgba(5,7,14,0.975))] p-3.5 shadow-[0_24px_54px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.11)] backdrop-blur-xl">
             <button
               type="button"
-              onClick={() => onPanelOpenChange(false)}
+              ref={tonightCloseRef}
+              onClick={closeTonight}
               aria-label="Close Tonight panel"
               className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-black/30 text-white/44 transition hover:border-white/20 hover:text-white"
             >

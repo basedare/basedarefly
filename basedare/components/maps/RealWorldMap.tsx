@@ -13,6 +13,7 @@ import { useRecommendationClock } from '@/hooks/useRecommendationClock';
 import { useSiargaoChallengeMarker } from '@/hooks/useSiargaoChallengeMarker';
 import { assessRecommendation, destinationHour, solarElevation, type RecommendationInput } from '@/lib/recommendation-policy';
 import { rankTonightActivities } from '@/lib/tonight-recommendations';
+import { mapPeeBearSuggestion } from './map-peebear-tonight';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -3673,6 +3674,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
   const [startProofDockDismissed, setStartProofDockDismissed] = useState(false);
   const [adventureMode, setAdventureMode] = useState(false);
   const [adventurePanelOpen, setAdventurePanelOpen] = useState(false);
+  const tonightShortcutRef = useRef<HTMLButtonElement | null>(null);
   const [selectedGuideNight, setSelectedGuideNight] = useState<SiargaoWeekday | null>(null);
   const [mapAttentionIntent, setMapAttentionIntent] = useState<MapAttentionIntent | null>(null);
   const [mapAttentionGuideOpen, setMapAttentionGuideOpen] = useState(() =>
@@ -4045,7 +4047,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
   );
 
   const handleAdventurePanelOpenChange = useCallback(
-    (open: boolean) => {
+    (open: boolean, entryPoint: 'guide' | 'peebear' = 'guide') => {
       if (open) {
         setSelectedGuideNight(null);
         setSelectedPlace(null);
@@ -4053,7 +4055,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
         setSelectedPlacePanelExpanded(false);
         setMapAttentionGuideOpen(false);
       }
-      if (open && mapAttentionIntent !== 'tonight') {
+      if (open && entryPoint === 'guide' && mapAttentionIntent !== 'tonight') {
         handleMapAttentionIntentChange('tonight');
       }
       setAdventurePanelOpen(open);
@@ -4072,6 +4074,11 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
       return next;
     });
   }, []);
+
+  const handlePeeBearTonight = useCallback((launcher: HTMLButtonElement) => {
+    tonightShortcutRef.current = launcher;
+    handleAdventurePanelOpenChange(true, 'peebear');
+  }, [handleAdventurePanelOpenChange]);
 
   const dismissStartProofDock = useCallback(() => {
     setStartProofDockDismissed(true);
@@ -11105,6 +11112,15 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
   };
   const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
   const compassFreeIdea = CHAOS_QUESTS.find(quest => quest.id === 'zero-peso-blockbuster');
+  const peeBearSuggestion = mapPeeBearSuggestion({
+    snapshot: tonightActivity.freshSnapshot,
+    now: recommendationNow,
+    timeZone: recommendationTimeZone,
+    compass: compassPilotArea ? mapCompass.reading : null,
+    siargao: compassPilotArea,
+    freeIdea: compassFreeIdea,
+    loading: tonightActivity.loading,
+  });
   const atlasPlaceChallenge = selectedPlace?.slug && selectedPlace.placeId && !selectedPlaceIsPrivateSpot
     ? nearbyDares.find((dare) => dare.venueSlug === selectedPlace.slug && dare.isCommunitySpark === true
       && dare.status === 'PENDING' && dare.shortId && dare.hasVerifiedChallengeWindow === true)
@@ -11614,6 +11630,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
               nightPlaces={nearbyPlaces.map(place => ({ id: place.id, slug: place.slug, name: place.name }))}
               enabled={adventureMode}
               panelOpen={adventurePanelOpen}
+              tonightShortcutRef={tonightShortcutRef}
               selectedNight={selectedGuideNight}
               onSelectedNightChange={setSelectedGuideNight}
               loading={tonightActivity.loading}
@@ -11765,6 +11782,8 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                 <MapFreeAdventures area={atlasGuideArea} now={recommendationNow}
                   companion={{
                     fallback: atlasBrowserFallback,
+                    suggestion: peeBearSuggestion,
+                    onOpenTonight: handlePeeBearTonight,
                     spotOpen: Boolean(selectedPlace?.placeId || selectedPlace?.slug),
                     obscured: Boolean(
                       (!mapReady && !atlasBrowserFallback) || selectedPlace || selectedMeetup || hasSaveSpotPanel

@@ -73,6 +73,7 @@ export function useTonightActivity(
   radiusKm = 5
 ) {
   const [snapshot, setSnapshot] = useState<TonightSnapshot | null>(null);
+  const [freshForKey, setFreshForKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [compass, setCompass] = useState<{ key: string; sample: MapCompassSample | null } | null>(null);
@@ -89,16 +90,23 @@ export function useTonightActivity(
 
   useEffect(() => {
     if (!enabled || !requestCenter || !centerKey) {
+      setFreshForKey(null);
       setLoading(false);
       setError(null);
       return;
     }
 
     setSnapshot(null);
+    setFreshForKey(null);
     setCompass(null);
     setError(null);
     let cancelled = false;
     let controller: AbortController | null = null;
+    let freshnessTimeout: number | undefined;
+    const forgetFreshness = () => {
+      window.clearTimeout(freshnessTimeout);
+      setFreshForKey(null);
+    };
 
     const load = async () => {
       controller?.abort();
@@ -133,12 +141,17 @@ export function useTonightActivity(
 
         if (!cancelled && controller === requestController && !requestController.signal.aborted) {
           setSnapshot(payload.data);
+          window.clearTimeout(freshnessTimeout);
+          setFreshForKey(centerKey);
+          // Compact callouts must not keep naming events from an old refresh.
+          freshnessTimeout = window.setTimeout(forgetFreshness, TONIGHT_REFRESH_MS + TONIGHT_REQUEST_TIMEOUT_MS);
           setCompass({ key: centerKey, sample: sampleMapCompass(payload.data.compass, response.headers, sentAt, performance.now()) });
           setError(null);
         }
       } catch (loadError) {
         if (cancelled || controller !== requestController || (requestController.signal.aborted && !timedOut)) return;
         setCompass(null);
+        forgetFreshness();
         setError(
           timedOut
             ? 'Live activity is taking too long to refresh.'
@@ -155,6 +168,7 @@ export function useTonightActivity(
     const debounceId = window.setTimeout(() => void load(), TONIGHT_FETCH_DEBOUNCE_MS);
     const refreshId = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, TONIGHT_REFRESH_MS);
     const refocus = () => {
+      forgetFreshness();
       setCompass(null);
       if (document.visibilityState === 'visible') void load();
       else controller?.abort();
@@ -165,6 +179,7 @@ export function useTonightActivity(
     return () => {
       cancelled = true;
       window.clearTimeout(debounceId);
+      window.clearTimeout(freshnessTimeout);
       window.clearInterval(refreshId);
       document.removeEventListener('visibilitychange', refocus);
       window.removeEventListener('pageshow', refocus);
@@ -172,5 +187,11 @@ export function useTonightActivity(
     };
   }, [centerKey, enabled, radiusKm, requestCenter]);
 
-  return { snapshot, loading, error, compassSample: enabled && compass?.key === centerKey ? compass.sample : null };
+  return {
+    snapshot,
+    freshSnapshot: enabled && centerKey && freshForKey === centerKey && !error ? snapshot : null,
+    loading,
+    error,
+    compassSample: enabled && compass?.key === centerKey ? compass.sample : null,
+  };
 }

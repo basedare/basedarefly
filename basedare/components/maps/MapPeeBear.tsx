@@ -8,19 +8,21 @@ export type MapCompanion = {
   obscured: boolean;
   spotOpen: boolean;
   fallback: boolean;
+  suggestion: string;
+  onOpenTonight: (trigger: HTMLButtonElement) => void;
 };
 
 type Props = MapCompanion & { ideasOpen: boolean; freePick: number };
 
-/** Keep every reaction local. Never receive a venue, coordinate, identity or payment. */
-export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, freePick }: Props) {
+/** Keep every reaction local. The map supplies a short, already public suggestion. */
+export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, freePick, suggestion, onOpenTonight }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const speech = useId();
+  const bubble = useId();
   const [phase, setPhase] = useState<BearPhase>('peek');
   const [fits, setFits] = useState(false);
-  const [quiet, setQuiet] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [inView, setInView] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -34,6 +36,7 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
   const peek = phase === 'peek';
   const leaving = phase === 'dismissing';
   const open = !peek && !leaving;
+  const line = peek ? '' : leaving ? 'Bah-bye!' : suggestion;
 
   useLayoutEffect(() => {
     const map = host.current?.closest<HTMLElement>('.basedare-maplibre-map');
@@ -156,12 +159,6 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
     return () => window.clearTimeout(timer);
   }, [phase, leaving, reduced]);
 
-  useEffect(() => {
-    if (phase !== 'active' || quiet) return;
-    const timer = window.setTimeout(() => setQuiet(true), 6200);
-    return () => window.clearTimeout(timer);
-  }, [phase, quiet]);
-
   const dismiss = () => {
     setPhase(reduced ? 'peek' : 'dismissing');
     trigger.current?.focus({ preventScroll: true });
@@ -174,17 +171,20 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
       }}>
       <button type="button" className={styles.bear} ref={trigger}
         aria-label={open ? 'Play with PeeBear' : 'Summon PeeBear'} aria-expanded={open}
-        aria-controls={speech} aria-describedby={open && !quiet ? speech : undefined}
+        aria-controls={bubble} aria-describedby={open ? speech : undefined}
         onClick={() => {
           if (open) scene?.react();
-          else { setQuiet(false); setPhase(reduced ? 'active' : 'summoning'); }
+          else setPhase(reduced ? 'active' : 'summoning');
         }}>
         <span className={styles.stage} aria-hidden="true">
           <canvas className={styles.model} ref={canvas} />
         </span>
       </button>
-      <div className={styles.bubble} hidden={peek} data-quiet={quiet && open ? true : undefined}>
-        <span role="status" id={speech}>{peek || (quiet && open) ? '' : leaving ? 'Bah-bye!' : 'Hey! Want to make the next two hours an adventure?'}</span>
+      <span className={styles.speechLive} id={speech} role="status" aria-live="polite" aria-atomic="true">{line}</span>
+      <div className={styles.bubble} id={bubble} hidden={peek}>
+        <span aria-hidden="true">{line}</span>
+        {open && <button type="button" className={styles.tonight} aria-controls="atlas-map-guide-content" aria-label="Tonight details"
+          onClick={event => onOpenTonight(event.currentTarget)}>Tonight</button>}
         {open && <button type="button" className={styles.close} aria-label="Dismiss PeeBear" onClick={dismiss}>×</button>}
       </div>
     </div>

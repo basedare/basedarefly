@@ -11,6 +11,8 @@ import { createAtlasSurfBreakMarkerHtml, NIGHT_ATLAS_RETICLE, selectedAtlasSurfB
 import { scopeAtlasFallbackRows } from './atlas-fallback';
 import { SIARGAO_SURF_BREAK_POINTS } from '../../lib/siargao-surf-breaks';
 import { buildMapPeeBearRequest, coarsePeeBearRequestArea, readMapPeeBearPick } from './map-peebear-pick';
+import { mapPeeBearSuggestion } from './map-peebear-tonight';
+import { shapeMeetup } from '../../lib/tonight';
 import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
 
 const style: StyleSpecification = {
@@ -244,3 +246,46 @@ test('map companion ships one compact self-contained rig with five motions and a
   const poster = fs.readFileSync(path.join(dir, 'peebear-corner.webp'));
   assert.equal(poster.toString('ascii', 8, 12), 'WEBP');
 });
+
+test('PeeBear speaks a fresh public meetup in the map destination timezone', () => {
+  const now = new Date('2026-12-17T10:00:00Z');
+  const meetup = shapeMeetup({
+    id: 'public', title: 'Photo walk', placeLabel: 'General Luna', venueId: null,
+    approxLat: 9.79, approxLng: 126.158, startTime: new Date('2026-12-17T11:00:00Z'),
+  }, { goingCount: 0, viewerIdentified: false, viewerRsvped: false, distanceKm: 0.4 });
+  const snapshot = {
+    center: { lat: 9.79, lng: 126.158, radiusKm: 5 },
+    window: { startUtc: now.toISOString(), endUtc: '2026-12-17T20:00:00Z', tz: 'Asia/Manila' },
+    totals: { activities: 1, dares: 0, meetups: 1, going: 0 }, activities: [meetup],
+  };
+  const report = { snapshot, now, compass: null, siargao: true, loading: false };
+  assert.equal(mapPeeBearSuggestion(report), 'Published meetup: Photo walk · Thu 7:00 PM. Check with the host.');
+  // An old night's snapshot may have arrived just before the date turned over.
+  const next = mapPeeBearSuggestion({ ...report, now: new Date('2026-12-17T20:01:00Z') });
+  assert.match(next, /Usual Friday in Siargao: Mama Coco \+ Barbosa\. Not confirmed\./);
+  // Never use the all-activity count or a non-scheduled dare in the bubble.
+  const unscheduled = { ...meetup, type: 'dare' as const, startsAt: null, title: 'Unscheduled dare' };
+  assert.match(mapPeeBearSuggestion({ ...report, snapshot: { ...snapshot, activities: [unscheduled] } }), /Usual Thursday.*Not confirmed/);
+  const expires = { ...meetup, startsAt: '2026-12-17T06:00:00Z', endsAt: '2026-12-17T09:00:00Z' };
+  assert.match(mapPeeBearSuggestion({ ...report, snapshot: { ...snapshot, activities: [expires] } }), /Usual Thursday.*Not confirmed/);
+});
+
+test('PeeBear labels source-checked schedules, the weekly guide, and free ideas distinctly', () => {
+  const report = { snapshot: null, now: new Date('2026-12-17T10:00:00Z'), compass: null, siargao: true, loading: false };
+  const compass = {
+    item: {
+      venueId: 'room', venueSlug: 'open-room', venueName: 'Open Room', slug: 'acoustic-test', title: 'Acoustic set',
+      startsAt: '2026-12-17T11:00:00.000Z', endsAt: '2026-12-17T12:00:00.000Z', eligibleUntil: '2026-12-17T11:45:00.000Z',
+      scheduleSource: 'source-checked' as const,
+    },
+    copy: 'Scheduled from 7 PM', pin: false, muted: false, nextMs: null,
+  };
+  assert.equal(mapPeeBearSuggestion({ ...report, compass }), 'Acoustic set at Open Room. Scheduled from 7 PM. Check before going.');
+  assert.equal(mapPeeBearSuggestion({ ...report, compass: { ...compass, muted: true } }),
+    'Usual Thursday in Siargao: Bed and Brew. Not confirmed.');
+  assert.equal(mapPeeBearSuggestion({ ...report, siargao: false, freeIdea: { title: 'The ₱0 Blockbuster', minutes: 15 } }),
+    'Free idea: The ₱0 Blockbuster. 15 minutes, self-guided.');
+  assert.match(mapPeeBearSuggestion({ ...report, siargao: false, loading: true }), /checking for published plans/);
+  assert.match(mapPeeBearSuggestion({ ...report, siargao: false }), /don’t have a schedule/);
+});
+
