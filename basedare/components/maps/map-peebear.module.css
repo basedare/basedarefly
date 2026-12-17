@@ -9,7 +9,7 @@
 }
 .corner[hidden], .bubble[hidden] { display: none; }
 .corner[data-phase="peek"] { width: 48px; height: 48px; }
-.corner :is(.bear, .close, .voice) {
+.corner :is(.bear, .close) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -21,7 +21,7 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.corner :is(.bear, .close, .voice):focus-visible { outline: 2px solid #97faf0; outline-offset: -2px; }
+.corner :is(.bear, .close):focus-visible { outline: 2px solid #97faf0; outline-offset: -2px; }
 .bear { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage, .model {
   display: block;
@@ -35,7 +35,7 @@
   filter: drop-shadow(0 2px 3px #02020f88);
   transform-origin: 50% 42%;
 }
-.corner[data-static] .stage { background: center / contain no-repeat url('/assets/map/peebear-homepage-body-v2.webp'); }
+.corner[data-static] .stage { background: center / contain no-repeat url('/assets/map/peebear-corner.webp'); }
 .model { opacity: 0; width: 200%; max-width: none; }
 .corner[data-phase="peek"] .stage {
   transform: translate(-6px, -7px) rotate(-14deg);
@@ -75,25 +75,21 @@
 .copySlot { display: grid; width: 100%; }
 .copySlot > span { grid-area: 1 / 1; align-self: start; }
 .copySizer { visibility: hidden; }
-.speechFooter { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-inline: -7px; }
+.speechFooter { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-inline-start: -5px; }
 .progress { font-size: 10px; color: #d0b989; white-space: nowrap; }
 .corner .close { flex: 0 0 44px; width: 44px; height: 44px; font: 500 22px/1 system-ui; }
-.corner .voice { flex: 0 0 44px; display: grid; place-items: center; width: 44px; height: 44px; color: #ffe5a8; }
-.corner .voice[aria-pressed="false"] { color: #c9c3d9; }
-.corner .voice:hover { color: #97faf0; }
 .tonight {
   min-width: 44px;
   min-height: 44px;
   max-width: 100%;
-  padding: 0 3px;
+  padding: 0 5px;
   border: 1px solid #eccfb655;
   border-radius: 9px;
   background: #f8d68012;
   color: #ffe5a8;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.2;
-  white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
