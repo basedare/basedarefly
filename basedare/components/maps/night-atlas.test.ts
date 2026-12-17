@@ -11,7 +11,9 @@ import { createAtlasSurfBreakMarkerHtml, NIGHT_ATLAS_RETICLE, selectedAtlasSurfB
 import { scopeAtlasFallbackRows } from './atlas-fallback';
 import { SIARGAO_SURF_BREAK_POINTS } from '../../lib/siargao-surf-breaks';
 import { buildMapPeeBearRequest, coarsePeeBearRequestArea, readMapPeeBearPick } from './map-peebear-pick';
-import { mapPeeBearSuggestion } from './map-peebear-tonight';
+import { buildPeeBearBriefing } from './map-peebear-tonight';
+import { buildSiargaoSurfSignal } from '../../lib/siargao-surf-signal';
+import { CLOUD_9_TIDE_SOURCE } from '../../lib/siargao-tide-signal';
 import { shapeMeetup } from '../../lib/tonight';
 import { BOAT_CREW_SPRITE, MAP_BADGE_EXAMPLES, MAP_PLACE_LABELS, MAP_RELIC_GLYPH } from './map-symbols';
 
@@ -247,31 +249,65 @@ test('map companion ships one compact self-contained rig with five motions and a
   assert.equal(poster.toString('ascii', 8, 12), 'WEBP');
 });
 
-test('PeeBear speaks a fresh public meetup in the map destination timezone', () => {
-  const now = new Date('2026-12-17T10:00:00Z');
+const briefingNow = new Date('2026-12-17T10:00:00Z');
+const briefingContext = { snapshot: null, now: briefingNow, compass: null, siargao: true, areaLabel: 'Siargao', surfSignal: null, loading: false };
+const sourceTide = {
+  date: '2026-12-17', lowTime: '2026-12-17T04:30:00Z', highTime: '2026-12-17T11:00:00Z',
+  lowHeightM: 0.4, highHeightM: 1.6, station: CLOUD_9_TIDE_SOURCE.station,
+  distanceKm: CLOUD_9_TIDE_SOURCE.distanceKm, source: CLOUD_9_TIDE_SOURCE,
+};
+const sourceModel = buildSiargaoSurfSignal({
+  current: { time: '2026-12-17T09:45:00Z', swell_wave_height: 0.8, swell_wave_period: 10, swell_wave_direction: 35 },
+}, briefingNow, sourceTide)!;
+
+test('PeeBear keeps surf and same-day predicted tide first, without claiming observed surf or the next tide', () => {
+  const [headline] = buildPeeBearBriefing({ ...briefingContext, surfSignal: sourceModel });
+  assert.equal(headline, 'Offshore model 5:45 PM: 0.8 m at 10s. Barrio predicted low 12:30 PM, high 7 PM.');
+  assert.doesNotMatch(headline, /rising|falling|safe|go surf|next tide/i);
+  const afterLowStillForecast = buildPeeBearBriefing({ ...briefingContext, now: new Date('2026-12-17T10:10:00Z'), surfSignal: sourceModel })[0];
+  assert.match(afterLowStillForecast, /predicted low 12:30 PM/);
+  const differentDay = { ...sourceModel, tide: { ...sourceTide, date: '2026-12-16' } };
+  assert.match(buildPeeBearBriefing({ ...briefingContext, surfSignal: differentDay })[0], /Tide unavailable/);
+});
+
+test('PeeBear will not report stale or inaccessible surf, or apply Siargao conditions in another area', () => {
+  const stale = { ...sourceModel, modelTime: '2026-12-17T06:00:00Z' };
+  const tooFarAhead = { ...sourceModel, modelTime: '2026-12-17T11:01:00Z' };
+  for (const surfSignal of [null, stale, tooFarAhead]) {
+    assert.match(buildPeeBearBriefing({ ...briefingContext, surfSignal })[0], /No current Siargao surf or tide/);
+  }
+  const facts = buildPeeBearBriefing({ ...briefingContext, siargao: false, areaLabel: 'Sydney', surfSignal: sourceModel });
+  assert.equal(facts.length, 5);
+  assert.equal(new Set(facts).size, 5);
+  assert.match(facts[0], /covers Siargao only/);
+  assert.match(facts[1], /No Tonight schedule/);
+  assert.match(facts[2], /viewing Sydney/);
+  assert.match(facts[3], /List shows a searchable view/);
+  assert.match(facts[4], /Numbered pins.*Map key/);
+  assert.doesNotMatch(facts.join(' '), /try|free idea|0\.8 m|VIP|book now|pay now/i);
+});
+
+test('Tonight is second, uses the destination clock, and counts only eligible public meetups', () => {
   const meetup = shapeMeetup({
     id: 'public', title: 'Photo walk', placeLabel: 'General Luna', venueId: null,
     approxLat: 9.79, approxLng: 126.158, startTime: new Date('2026-12-17T11:00:00Z'),
   }, { goingCount: 0, viewerIdentified: false, viewerRsvped: false, distanceKm: 0.4 });
+  const dare = { ...meetup, type: 'dare' as const, startsAt: null, title: 'Unscheduled dare' };
+  const expired = { ...meetup, startsAt: '2026-12-17T06:00:00Z', endsAt: '2026-12-17T09:00:00Z' };
   const snapshot = {
     center: { lat: 9.79, lng: 126.158, radiusKm: 5 },
-    window: { startUtc: now.toISOString(), endUtc: '2026-12-17T20:00:00Z', tz: 'Asia/Manila' },
-    totals: { activities: 1, dares: 0, meetups: 1, going: 0 }, activities: [meetup],
+    window: { startUtc: briefingNow.toISOString(), endUtc: '2026-12-17T20:00:00Z', tz: 'Asia/Manila' },
+    totals: { activities: 3, dares: 1, meetups: 2, going: 0 }, activities: [meetup, dare, expired],
   };
-  const report = { snapshot, now, compass: null, siargao: true, loading: false };
-  assert.equal(mapPeeBearSuggestion(report), 'Published meetup: Photo walk · Thu 7:00 PM. Check with the host.');
-  // An old night's snapshot may have arrived just before the date turned over.
-  const next = mapPeeBearSuggestion({ ...report, now: new Date('2026-12-17T20:01:00Z') });
-  assert.match(next, /Usual Friday in Siargao: Mama Coco \+ Barbosa\. Not confirmed\./);
-  // Never use the all-activity count or a non-scheduled dare in the bubble.
-  const unscheduled = { ...meetup, type: 'dare' as const, startsAt: null, title: 'Unscheduled dare' };
-  assert.match(mapPeeBearSuggestion({ ...report, snapshot: { ...snapshot, activities: [unscheduled] } }), /Usual Thursday.*Not confirmed/);
-  const expires = { ...meetup, startsAt: '2026-12-17T06:00:00Z', endsAt: '2026-12-17T09:00:00Z' };
-  assert.match(mapPeeBearSuggestion({ ...report, snapshot: { ...snapshot, activities: [expires] } }), /Usual Thursday.*Not confirmed/);
+  const facts = buildPeeBearBriefing({ ...briefingContext, snapshot, surfSignal: sourceModel });
+  assert.equal(facts[1], 'Published meetup: Photo walk · Thu 7 PM.');
+  assert.equal(facts[3], '1 public meetup listed within 5 km of this map view.');
+  const nextNight = new Date('2026-12-17T20:01:00Z');
+  assert.match(buildPeeBearBriefing({ ...briefingContext, snapshot, now: nextNight })[1],
+    /Usual Friday in Siargao: Mama Coco \+ Barbosa\. Not confirmed\./);
 });
 
-test('PeeBear labels source-checked schedules, the weekly guide, and free ideas distinctly', () => {
-  const report = { snapshot: null, now: new Date('2026-12-17T10:00:00Z'), compass: null, siargao: true, loading: false };
+test('Tonight uses vetted dated Compass schedules ahead of a clearly unconfirmed weekly guide', () => {
   const compass = {
     item: {
       venueId: 'room', venueSlug: 'open-room', venueName: 'Open Room', slug: 'acoustic-test', title: 'Acoustic set',
@@ -280,12 +316,7 @@ test('PeeBear labels source-checked schedules, the weekly guide, and free ideas 
     },
     copy: 'Scheduled from 7 PM', pin: false, muted: false, nextMs: null,
   };
-  assert.equal(mapPeeBearSuggestion({ ...report, compass }), 'Acoustic set at Open Room. Scheduled from 7 PM. Check before going.');
-  assert.equal(mapPeeBearSuggestion({ ...report, compass: { ...compass, muted: true } }),
+  assert.equal(buildPeeBearBriefing({ ...briefingContext, compass })[1], 'Acoustic set at Open Room. Scheduled from 7 PM.');
+  assert.equal(buildPeeBearBriefing({ ...briefingContext, compass: { ...compass, muted: true } })[1],
     'Usual Thursday in Siargao: Bed and Brew. Not confirmed.');
-  assert.equal(mapPeeBearSuggestion({ ...report, siargao: false, freeIdea: { title: 'The ₱0 Blockbuster', minutes: 15 } }),
-    'Free idea: The ₱0 Blockbuster. 15 minutes, self-guided.');
-  assert.match(mapPeeBearSuggestion({ ...report, siargao: false, loading: true }), /checking for published plans/);
-  assert.match(mapPeeBearSuggestion({ ...report, siargao: false }), /don’t have a schedule/);
 });
-

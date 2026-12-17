@@ -120,6 +120,12 @@ export function classifySiargaoSurfSignal(input: {
   return 'quiet';
 }
 
+/** The timestamp is model issue data, not a reading from the break. */
+export function isCurrentSiargaoSurfModel(modelTime: string, now: Date) {
+  const ageMs = now.getTime() - Date.parse(modelTime);
+  return Number.isFinite(ageMs) && ageMs >= -30 * 60_000 && ageMs <= 3 * 60 * 60_000;
+}
+
 export function buildSiargaoSurfSignal(
   payload: unknown,
   receivedAt = new Date(),
@@ -164,10 +170,7 @@ export function buildSiargaoSurfSignal(
     return null;
   }
 
-  const modelAgeMs = receivedAt.getTime() - Date.parse(modelTime);
-  if (modelAgeMs < -30 * 60_000 || modelAgeMs > 3 * 60 * 60_000) {
-    return null;
-  }
+  if (!isCurrentSiargaoSurfModel(modelTime, receivedAt)) return null;
 
   const tier = classifySiargaoSurfSignal({
     swellHeightM,

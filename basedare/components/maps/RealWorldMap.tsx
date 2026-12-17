@@ -13,7 +13,7 @@ import { useRecommendationClock } from '@/hooks/useRecommendationClock';
 import { useSiargaoChallengeMarker } from '@/hooks/useSiargaoChallengeMarker';
 import { assessRecommendation, destinationHour, solarElevation, type RecommendationInput } from '@/lib/recommendation-policy';
 import { rankTonightActivities } from '@/lib/tonight-recommendations';
-import { mapPeeBearSuggestion } from './map-peebear-tonight';
+import { buildPeeBearBriefing } from './map-peebear-tonight';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -11112,13 +11112,14 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
   };
   const atlasCoconut = CHAOS_QUESTS.find(quest => quest.id === 'coconut-ceo');
   const compassFreeIdea = CHAOS_QUESTS.find(quest => quest.id === 'zero-peso-blockbuster');
-  const peeBearSuggestion = mapPeeBearSuggestion({
+  const peeBearBriefing = buildPeeBearBriefing({
     snapshot: tonightActivity.freshSnapshot,
     now: recommendationNow,
     timeZone: recommendationTimeZone,
     compass: compassPilotArea ? mapCompass.reading : null,
     siargao: compassPilotArea,
-    freeIdea: compassFreeIdea,
+    areaLabel: atlasGuideArea.label,
+    surfSignal,
     loading: tonightActivity.loading,
   });
   const atlasPlaceChallenge = selectedPlace?.slug && selectedPlace.placeId && !selectedPlaceIsPrivateSpot
@@ -11782,7 +11783,7 @@ export default function RealWorldMap({ approximateArea = null, boardQueryString 
                 <MapFreeAdventures area={atlasGuideArea} now={recommendationNow}
                   companion={{
                     fallback: atlasBrowserFallback,
-                    suggestion: peeBearSuggestion,
+                    briefing: peeBearBriefing,
                     onOpenTonight: handlePeeBearTonight,
                     spotOpen: Boolean(selectedPlace?.placeId || selectedPlace?.slug),
                     obscured: Boolean(

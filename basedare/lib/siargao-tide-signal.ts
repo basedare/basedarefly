@@ -29,7 +29,7 @@ type ForecastDay = {
   tides?: unknown;
 };
 
-function getManilaDateKey(date: Date) {
+export function getManilaDateKey(date: Date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Manila',
     year: 'numeric',

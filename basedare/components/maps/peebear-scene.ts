@@ -143,8 +143,9 @@ function createBearScene(canvas: HTMLCanvasElement, model: THREE.Group, clips: T
       if (changed && phase === 'dismissing') { leavingAt = mixer.time; gesture('WalkAway', true); }
       draw(performance.now());
     },
-    react(name?: BearGesture) {
-      if (phase === 'active') gesture(name ?? gestures[cycle++ % gestures.length]);
+    react(name?: BearGesture, forSpeech = false) {
+      if (phase === 'active' || (forSpeech && phase === 'summoning'))
+        gesture(name ?? gestures[cycle++ % gestures.length], forSpeech);
     },
     dispose() {
       if (disposed) return;

@@ -43,6 +43,7 @@ if (isVercelBuild && isNestedAppRoot) {
 }
 
 const nextConfig: NextConfig = {
+  experimental: { webpackBuildWorker: true },
   turbopack: {},
   outputFileTracingRoot: appRoot,
   // Owned artwork/font used by server-generated invitation and Moment cards.

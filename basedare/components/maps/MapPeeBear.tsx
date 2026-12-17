@@ -1,27 +1,40 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BearGesture, BearPhase, BearScene } from './peebear-scene';
 import styles from './map-peebear.module.css';
+import type { PeeBearBriefing } from './map-peebear-tonight';
+
+const SPEECH_EMOTES: readonly BearGesture[] = ['WaveRight', 'WaveRight', 'Hop', 'WaveRight', 'Hop'];
+const EMOTE_LEAD_MS = 260;
+const SPEECH_CHUNK_MS = 115;
+
+type Rollout = { line: string; visible: string };
+type SpeechRun = { timer: number; emote?: Animation };
 
 export type MapCompanion = {
   obscured: boolean;
   spotOpen: boolean;
   fallback: boolean;
-  suggestion: string;
+  briefing: PeeBearBriefing;
   onOpenTonight: (trigger: HTMLButtonElement) => void;
 };
 
 type Props = MapCompanion & { ideasOpen: boolean; freePick: number };
 
-/** Keep every reaction local. The map supplies a short, already public suggestion. */
-export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, freePick, suggestion, onOpenTonight }: Props) {
+/** Keep every reaction local. The map supplies five short public facts. */
+export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, freePick, briefing, onOpenTonight }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const speech = useId();
   const bubble = useId();
   const [phase, setPhase] = useState<BearPhase>('peek');
+  const [beat, setBeat] = useState(0);
+  const lastBeat = useRef(0);
+  const [rollout, setRollout] = useState<Rollout | null>(null);
+  const speechRun = useRef<SpeechRun | null>(null);
   const [fits, setFits] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [inView, setInView] = useState(false);
@@ -36,7 +49,26 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
   const peek = phase === 'peek';
   const leaving = phase === 'dismissing';
   const open = !peek && !leaving;
-  const line = peek ? '' : leaving ? 'Bah-bye!' : suggestion;
+  const line = peek ? '' : leaving ? 'Bah-bye!' : briefing[beat];
+  const rollingLine = open && !reduced && !paused && rollout?.line === line ? rollout : null;
+  const visibleLine = rollingLine?.visible ?? line;
+  // The announcement updates on the first word reveal, then remains one full line.
+  const announcement = rollingLine && !rollingLine.visible ? '' : line;
+
+  const cancelSpeech = useCallback(() => {
+    const run = speechRun.current;
+    if (!run) return;
+    speechRun.current = null;
+    window.clearTimeout(run.timer);
+    run.emote?.cancel();
+  }, []);
+  useEffect(() => cancelSpeech, [cancelSpeech]);
+  useEffect(() => {
+    if (!open || reduced || paused || (rollout && rollout.line !== line)) {
+      cancelSpeech();
+      if (rollout) setRollout(null);
+    }
+  }, [cancelSpeech, line, open, paused, reduced, rollout]);
 
   useLayoutEffect(() => {
     const map = host.current?.closest<HTMLElement>('.basedare-maplibre-map');
@@ -159,7 +191,43 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
     return () => window.clearTimeout(timer);
   }, [phase, leaving, reduced]);
 
+  const speak = () => {
+    const next = open ? (lastBeat.current + 1) % briefing.length : 0;
+    lastBeat.current = next;
+    setBeat(next);
+    cancelSpeech();
+    if (!open) setPhase(reduced ? 'active' : 'summoning');
+    if (reduced || paused) {
+      setRollout(null);
+      return;
+    }
+
+    const target = briefing[next];
+    const words = target.match(/\S+\s*/gu) ?? [];
+    const run: SpeechRun = { timer: 0 };
+    speechRun.current = run;
+    if (open && scene) scene.react(SPEECH_EMOTES[next], true);
+    else if (open && stage.current?.animate) {
+      // With a static poster, the same tap gets a very small nod instead.
+      run.emote = stage.current.animate([
+        { translate: '0 0' }, { translate: '0 -3px' }, { translate: '0 0' },
+      ], { duration: 330, easing: 'ease-in-out' });
+    }
+    setRollout({ line: target, visible: '' });
+    let end = 0;
+    const reveal = () => {
+      if (speechRun.current !== run) return;
+      end = Math.min(end + 2, words.length);
+      setRollout({ line: target, visible: words.slice(0, end).join('').trimEnd() });
+      if (end < words.length) run.timer = window.setTimeout(reveal, SPEECH_CHUNK_MS);
+      else speechRun.current = null;
+    };
+    run.timer = window.setTimeout(reveal, EMOTE_LEAD_MS);
+  };
+
   const dismiss = () => {
+    cancelSpeech();
+    setRollout(null);
     setPhase(reduced ? 'peek' : 'dismissing');
     trigger.current?.focus({ preventScroll: true });
   };
@@ -170,22 +238,27 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
         if (open && event.key === 'Escape') { event.stopPropagation(); dismiss(); }
       }}>
       <button type="button" className={styles.bear} ref={trigger}
-        aria-label={open ? 'Play with PeeBear' : 'Summon PeeBear'} aria-expanded={open}
+        aria-label={open ? 'Next PeeBear update' : 'Summon PeeBear'} aria-expanded={open}
         aria-controls={bubble} aria-describedby={open ? speech : undefined}
-        onClick={() => {
-          if (open) scene?.react();
-          else setPhase(reduced ? 'active' : 'summoning');
-        }}>
-        <span className={styles.stage} aria-hidden="true">
+        onClick={speak}>
+        <span className={styles.stage} ref={stage} aria-hidden="true">
           <canvas className={styles.model} ref={canvas} />
         </span>
       </button>
-      <span className={styles.speechLive} id={speech} role="status" aria-live="polite" aria-atomic="true">{line}</span>
+      <span className={styles.speechLive} id={speech} role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
       <div className={styles.bubble} id={bubble} hidden={peek}>
-        <span aria-hidden="true">{line}</span>
-        {open && <button type="button" className={styles.tonight} aria-controls="atlas-map-guide-content" aria-label="Tonight details"
-          onClick={event => onOpenTonight(event.currentTarget)}>Tonight</button>}
-        {open && <button type="button" className={styles.close} aria-label="Dismiss PeeBear" onClick={dismiss}>×</button>}
+        {open ? <>
+          <div className={styles.copySlot} aria-hidden="true">
+            {briefing.map((fact, index) => <span key={index} className={styles.copySizer}>{fact}</span>)}
+            <span data-peebear-caption="true">{visibleLine}</span>
+          </div>
+          <div className={styles.speechFooter}>
+            <button type="button" className={styles.close} aria-label="Dismiss PeeBear" onClick={dismiss}>×</button>
+            <span className={styles.progress} aria-hidden="true">{beat + 1}/{briefing.length}</span>
+            {beat === 1 && <button type="button" className={styles.tonight} aria-controls="atlas-map-guide-content" aria-label="Tonight details"
+              onClick={event => onOpenTonight(event.currentTarget)}>Tonight</button>}
+          </div>
+        </> : <span aria-hidden="true">{line}</span>}
       </div>
     </div>
   );
