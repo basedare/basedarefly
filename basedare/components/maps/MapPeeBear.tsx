@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { createMapPeeBearVoice } from './map-peebear-voice';
 import type { BearGesture, BearPhase, BearScene } from './peebear-scene';
 import styles from './map-peebear.module.css';
 import type { PeeBearBriefing } from './map-peebear-tonight';
@@ -8,6 +10,7 @@ import type { PeeBearBriefing } from './map-peebear-tonight';
 const SPEECH_EMOTES: readonly BearGesture[] = ['WaveRight', 'WaveRight', 'Hop', 'WaveRight', 'Hop'];
 const EMOTE_LEAD_MS = 260;
 const SPEECH_CHUNK_MS = 115;
+const MUTE_KEY = 'basedare:peebear:muted';
 
 type Rollout = { line: string; visible: string };
 type SpeechRun = { timer: number; emote?: Animation };
@@ -28,6 +31,9 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+  const voice = useRef<ReturnType<typeof createMapPeeBearVoice> | null>(null);
+  const [muted, setMuted] = useState(false);
   const speech = useId();
   const bubble = useId();
   const [phase, setPhase] = useState<BearPhase>('peek');
@@ -54,6 +60,31 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
   const visibleLine = rollingLine?.visible ?? line;
   // The announcement updates on the first word reveal, then remains one full line.
   const announcement = rollingLine && !rollingLine.visible ? '' : line;
+
+  useLayoutEffect(() => {
+    if (!audio.current) return;
+    try { setMuted(window.localStorage.getItem(MUTE_KEY) === '1'); } catch { /* Optional preference. */ }
+    const controller = createMapPeeBearVoice(audio.current);
+    voice.current = controller;
+    const hide = () => { if (document.hidden) controller.stop(); };
+    window.addEventListener('pagehide', controller.stop);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', controller.stop);
+      voice.current = null;
+      controller.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const active = voice.current?.current();
+    if (active && (paused || muted || !open || active !== line)) voice.current?.stop();
+  }, [line, muted, open, paused]);
+  useLayoutEffect(() => {
+    if (!scene) return;
+    scene.setMouthReader(() => voice.current?.mouth() ?? null);
+    return () => scene.setMouthReader(null);
+  }, [scene]);
 
   const cancelSpeech = useCallback(() => {
     const run = speechRun.current;
@@ -191,18 +222,23 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
     return () => window.clearTimeout(timer);
   }, [phase, leaving, reduced]);
 
-  const speak = () => {
+  const speak = (trusted: boolean) => {
     const next = open ? (lastBeat.current + 1) % briefing.length : 0;
+    const target = briefing[next];
+    const speakVoice = () => {
+      if (paused || muted || !trusted) voice.current?.stop();
+      else voice.current?.say(next, target);
+    };
     lastBeat.current = next;
     setBeat(next);
     cancelSpeech();
     if (!open) setPhase(reduced ? 'active' : 'summoning');
     if (reduced || paused) {
+      speakVoice();
       setRollout(null);
       return;
     }
 
-    const target = briefing[next];
     const words = target.match(/\S+\s*/gu) ?? [];
     const run: SpeechRun = { timer: 0 };
     speechRun.current = run;
@@ -214,6 +250,9 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
       ], { duration: 330, easing: 'ease-in-out' });
     }
     setRollout({ line: target, visible: '' });
+    // Start from the input event. Deferring play/speak to an effect or the
+    // caption timer loses gesture permission in some mobile browsers.
+    speakVoice();
     let end = 0;
     const reveal = () => {
       if (speechRun.current !== run) return;
@@ -226,10 +265,17 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
   };
 
   const dismiss = () => {
+    voice.current?.stop();
     cancelSpeech();
     setRollout(null);
     setPhase(reduced ? 'peek' : 'dismissing');
     trigger.current?.focus({ preventScroll: true });
+  };
+  const toggleVoice = () => {
+    const next = !muted;
+    if (next) voice.current?.stop();
+    setMuted(next);
+    try { window.localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* In-memory mute still works. */ }
   };
   return (
     <div ref={host} className={styles.corner} data-phase={phase} data-moving={moving || undefined}
@@ -237,10 +283,11 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
       onKeyDown={event => {
         if (open && event.key === 'Escape') { event.stopPropagation(); dismiss(); }
       }}>
+      <audio hidden aria-hidden="true" preload="none" ref={audio} />
       <button type="button" className={styles.bear} ref={trigger}
         aria-label={open ? 'Next PeeBear update' : 'Summon PeeBear'} aria-expanded={open}
         aria-controls={bubble} aria-describedby={open ? speech : undefined}
-        onClick={speak}>
+        onClick={event => speak(event.nativeEvent.isTrusted)}>
         <span className={styles.stage} ref={stage} aria-hidden="true">
           <canvas className={styles.model} ref={canvas} />
         </span>
@@ -254,7 +301,11 @@ export default function MapPeeBear({ obscured, spotOpen, fallback, ideasOpen, fr
           </div>
           <div className={styles.speechFooter}>
             <button type="button" className={styles.close} aria-label="Dismiss PeeBear" onClick={dismiss}>×</button>
-            <span className={styles.progress} aria-hidden="true">{beat + 1}/{briefing.length}</span>
+            <button type="button" className={styles.voice} aria-label="PeeBear voice" aria-pressed={!muted}
+              title={muted ? 'Turn on PeeBear voice' : 'Mute PeeBear'} onClick={toggleVoice}>
+              {muted ? <VolumeX size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
+            </button>
+            {beat !== 1 && <span className={styles.progress} aria-hidden="true">{beat + 1}/{briefing.length}</span>}
             {beat === 1 && <button type="button" className={styles.tonight} aria-controls="atlas-map-guide-content" aria-label="Tonight details"
               onClick={event => onOpenTonight(event.currentTarget)}>Tonight</button>}
           </div>

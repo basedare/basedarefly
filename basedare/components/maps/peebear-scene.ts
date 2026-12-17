@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { BEAR_MOUTH_SHAPES, type BearMouth, type BearMouthShape } from './map-peebear-voice';
 
 export type BearPhase = 'peek' | 'summoning' | 'active' | 'dismissing';
 export type BearGesture = 'WaveRight' | 'Hop' | 'Shadowbox';
@@ -51,7 +52,7 @@ function makeTurntable() {
 }
 
 export async function loadBear(canvas: HTMLCanvasElement, signal: AbortSignal) {
-  const response = await fetch('/assets/map/peebear-corner.glb', { signal });
+  const response = await fetch('/assets/map/peebear-homepage-body-v2.glb', { signal });
   if (!response.ok) throw Error('PeeBear unavailable');
   const asset = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
   signal.throwIfAborted();
@@ -73,6 +74,26 @@ function createBearScene(canvas: HTMLCanvasElement, model: THREE.Group, clips: T
   model.rotation.y = -0.16;
 
   const mixer = new THREE.AnimationMixer(model);
+  const mouthParts: { weights: number[]; shapeIndices: [BearMouthShape, number][] }[] = [];
+  model.traverse(object => {
+    if (!(object instanceof THREE.Mesh) || !object.morphTargetDictionary || !object.morphTargetInfluences) return;
+    const shapeIndices: [BearMouthShape, number][] = [];
+    for (const shape of BEAR_MOUTH_SHAPES) {
+      const index = object.morphTargetDictionary[shape];
+      if (Number.isInteger(index)) shapeIndices.push([shape, index]);
+    }
+    if (shapeIndices.length) mouthParts.push({ weights: object.morphTargetInfluences, shapeIndices });
+  });
+  let readMouth: (() => BearMouth | null) | null = null;
+  const applyMouth = (mouth: BearMouth | null, dt: number, snap = false) => {
+    for (const { weights, shapeIndices } of mouthParts) {
+      for (const [shape, index] of shapeIndices) {
+        const target = !mouth ? 0 : shape === mouth.shape ? mouth.weight : shape === 'MBP' ? 1 - mouth.weight : 0;
+        const weight = snap ? target : THREE.MathUtils.damp(weights[index], target, 28, dt || 0.04);
+        weights[index] = weight < 0.009 ? 0 : weight;
+      }
+    }
+  };
   const actions = new Map(clips.map(clip => [clip.name, mixer.clipAction(clip)]));
   const idle = actions.get('Idle')!;
   idle.play();
@@ -112,12 +133,15 @@ function createBearScene(canvas: HTMLCanvasElement, model: THREE.Group, clips: T
     last = at;
     base.visible = phase !== 'peek';
     if (base.visible) base.rotation.y -= dt * Math.PI / 8;
-    if (phase === 'active' && mixer.time >= nextIdle) gesture(gestures[cycle++ % gestures.length]);
+    const mouth = !reduced && (phase === 'active' || phase === 'summoning') ? readMouth?.() ?? null : null;
+    if (!mouth && phase === 'active' && mixer.time >= nextIdle) gesture(gestures[cycle++ % gestures.length]);
     mixer.update(dt);
+    applyMouth(mouth, dt);
     // The root stays in-place in the rig. Walk toward the right edge with
     // the two alternating steps; leave the turntable behind.
     const exit = phase === 'dismissing' && !reduced ? Math.min(1, mixer.time - leavingAt) : 0;
-    model.rotation.y = -0.16 + 1.55 * THREE.MathUtils.smoothstep(exit, 0, 0.22);
+    // Keep the sculpted face front-readable through the edge of the stage.
+    model.rotation.y = -0.11 + 0.43 * THREE.MathUtils.smoothstep(exit, 0, 0.22);
     model.position.x = 10 * THREE.MathUtils.smoothstep(exit, 0.08, 1);
     base.scale.setScalar(1 - 0.999 * THREE.MathUtils.smoothstep(exit, 0.32, 0.82));
     renderer.render(scene, camera);
@@ -131,6 +155,7 @@ function createBearScene(canvas: HTMLCanvasElement, model: THREE.Group, clips: T
       phase = next;
       paused = freeze;
       reduced = reduce;
+      if (paused || reduced || phase === 'peek' || phase === 'dismissing') applyMouth(null, 0, true);
       cancelAnimationFrame(frame);
       last = 0;
       if (stopMotion || (changed && phase === 'peek')) {
@@ -146,6 +171,10 @@ function createBearScene(canvas: HTMLCanvasElement, model: THREE.Group, clips: T
     react(name?: BearGesture, forSpeech = false) {
       if (phase === 'active' || (forSpeech && phase === 'summoning'))
         gesture(name ?? gestures[cycle++ % gestures.length], forSpeech);
+    },
+    setMouthReader(reader: (() => BearMouth | null) | null) {
+      readMouth = reader;
+      if (!reader) applyMouth(null, 0, true);
     },
     dispose() {
       if (disposed) return;
